@@ -1,0 +1,2709 @@
+﻿===== controllers\authController.js =====
+const crypto = require("crypto");
+const { promisify } = require("util");
+const jwt = require("jsonwebtoken");
+const catchAsync = require("../utils/catchAsync");
+const User = require("../models/userModel");
+const appError = require("../utils/appError");
+const Email = require("../utils/email");
+
+const signToken = (id) => {
+  return jwt.sign({ id }, process.env.JWT_SECRET, {
+    expiresIn: process.env.JWT_EXPIRES_IN,
+  });
+};
+
+const createSendToken = (user, statusCode, req, res) => {
+  const token = signToken(user._id);
+
+  const cookieOptions = {
+    expires: new Date(
+      Date.now() +
+        (process.env.JWT_COOKIE_EXPIRES_IN || 90) * 24 * 60 * 60 * 1000, // CHANGED: default
+    ),
+    httpOnly: true,
+    secure: req.secure || req.headers["x-forwarded-proto"] === "https",
+  };
+
+  res.cookie("jwt", token, cookieOptions);
+
+  // Remove password from output
+  user.password = undefined;
+
+  res.status(statusCode).json({
+    status: "success",
+    token,
+    data: { user },
+  });
+};
+
+exports.signup = catchAsync(async (req, res, next) => {
+  // console.log("1. signup hit");
+  // CHANGED: no role, no passwordChangedAt. Every new account is a "user"
+  const newUser = await User.create({
+    name: req.body.name,
+    email: req.body.email,
+    password: req.body.password,
+    passwordConfirm: req.body.passwordConfirm,
+  });
+  // console.log("2. user created");
+
+  // CHANGED: a failed email must not break signup
+  const url = `${req.protocol}://${req.get("host")}/me`;
+  new Email(newUser, url)
+    .sendWelcome()
+    .catch((err) => console.error("Welcome email failed:", err.message));
+  createSendToken(newUser, 201, req, res);
+});
+
+exports.login = catchAsync(async (req, res, next) => {
+  const { email, password } = req.body;
+  //check if email is a string to avoid crashing when it's an object (e.g. from a malicious request)
+  if (typeof req.body.email !== "string") {
+    return next(new appError("Please provide a valid email", 400));
+  }
+  //1) Check if email and password exist
+  if (!email || !password) {
+    return next(new appError("Please provide email and password!", 400));
+  }
+
+  //2) Check if user exists && password is correct
+  const user = await User.findOne({ email }).select("+password");
+  if (!user || !(await user.correctPassword(password, user.password))) {
+    return next(new appError("Incorrect email or password", 401));
+  }
+
+  //3) If everything ok, send token to client
+  createSendToken(user, 200, req, res);
+});
+
+exports.logout = (req, res) => {
+  res.cookie("jwt", "loggedout", {
+    expires: new Date(Date.now() + 10 * 1000),
+    httpOnly: true,
+  });
+  res.status(200).json({ status: "success" });
+};
+
+exports.protect = catchAsync(async (req, res, next) => {
+  //1) Getting token and check if it's there
+  let token;
+  if (
+    req.headers.authorization &&
+    req.headers.authorization.startsWith("Bearer")
+  ) {
+    token = req.headers.authorization.split(" ")[1];
+  } else if (req.cookies?.jwt) {
+    // CHANGED: ?. so it doesn't crash when cookie-parser isn't installed
+    token = req.cookies.jwt;
+  }
+  if (!token || token === "loggedout") {
+    return next(
+      new appError("You are not logged in! Please log in to get access.", 401),
+    );
+  }
+
+  //2) Verification token
+  let decoded;
+  try {
+    decoded = await promisify(jwt.verify)(token, process.env.JWT_SECRET);
+  } catch (err) {
+    return next(
+      new appError("You are not logged in! Please log in to get access.", 401),
+    );
+  }
+
+  //3) Check if user still exists
+  const currentUser = await User.findById(decoded.id);
+  if (!currentUser) {
+    return next(
+      new appError(
+        "The user belonging to this token does no longer exist.",
+        401,
+      ),
+    );
+  }
+
+  //4) Check if user changed password after the token was issued
+  if (currentUser.changedPasswordAfter(decoded.iat)) {
+    return next(
+      new appError(
+        "User recently changed their password. Please log in again.",
+        401,
+      ),
+    );
+  }
+
+  //GRANT ACCESS TO PROTECTED ROUTE
+  req.user = currentUser;
+  next(); // CHANGED: removed res.locals (it was only for Pug)
+});
+
+exports.restrictTo = (...roles) => {
+  return (req, res, next) => {
+    // roles: ['guide', 'admin']. role = 'user'
+    if (!roles.includes(req.user.role)) {
+      return next(
+        new appError("You do not have permission to perform this action", 403),
+      );
+    }
+    next();
+  };
+};
+
+exports.forgotPassword = catchAsync(async (req, res, next) => {
+  // check if email is a string to avoid crashing when it's an object (e.g. from a malicious request)
+  if (typeof req.body.email !== "string") {
+    return next(new appError("Please provide a valid email", 400));
+  }
+  // CHANGED: same reply whether or not the email exists
+  const genericReply = {
+    status: "success",
+    message: "If that email is registered, a reset link has been sent.",
+  };
+
+  //1) Get user based on POSTed email
+  const user = await User.findOne({ email: req.body.email });
+  if (!user) return res.status(200).json(genericReply);
+
+  //2) Generate the random reset token
+  const resetToken = user.createPasswordResetToken();
+  await user.save({ validateBeforeSave: false });
+
+  //3) Send it to user's email
+  try {
+    const resetURL = `${req.protocol}://${req.get(
+      "host",
+    )}/api/v1/users/resetPassword/${resetToken}`;
+    await new Email(user, resetURL).sendPasswordReset();
+    res.status(200).json(genericReply);
+  } catch (err) {
+    user.passwordResetToken = undefined;
+    user.passwordResetExpires = undefined;
+    await user.save({ validateBeforeSave: false });
+
+    // CHANGED: the 500 is now INSIDE appError(...)
+    return next(
+      new appError(
+        "There was an error sending the email. Try again later!",
+        500,
+      ),
+    );
+  }
+});
+
+exports.resetPassword = catchAsync(async (req, res, next) => {
+  //1) Get user based on the token
+  const hashedToken = crypto
+    .createHash("sha256")
+    .update(req.params.token)
+    .digest("hex");
+  const user = await User.findOne({
+    passwordResetToken: hashedToken,
+    passwordResetExpires: { $gt: Date.now() },
+  });
+
+  //2) If token has not expired, and there is user, set the new password
+  if (!user) {
+    return next(new appError("Token is invalid or has expired", 400));
+  }
+  user.password = req.body.password;
+  user.passwordConfirm = req.body.passwordConfirm;
+  user.passwordResetToken = undefined;
+  user.passwordResetExpires = undefined;
+  await user.save(); // passwordChangedAt is set by the model's pre-save hook
+
+  //3) Log the user in, send JWT
+  createSendToken(user, 200, req, res);
+});
+
+exports.updatePassword = catchAsync(async (req, res, next) => {
+  //1) Get user from collection
+  const user = await User.findById(req.user.id).select("+password");
+
+  //2) Check if POSTed current password is correct
+  if (!(await user.correctPassword(req.body.passwordCurrent, user.password))) {
+    return next(new appError("Your current password is wrong.", 401));
+  }
+
+  //3) Update password
+  user.password = req.body.password;
+  user.passwordConfirm = req.body.passwordConfirm;
+  await user.save();
+
+  //4) Log user in, send JWT
+  createSendToken(user, 200, req, res);
+});
+
+
+===== controllers\bookingController.js =====
+const Stripe = require("stripe");
+const Booking = require("../models/bookingModel");
+const Tour = require("../models/tourModel");
+const catchAsync = require("../utils/catchAsync");
+const AppError = require("../utils/appError");
+const factory = require("./handlerFactory");
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// created on use, so the app starts even before Stripe keys are added
+const getStripe = () => {
+  if (!process.env.STRIPE_SECRET_KEY) {
+    throw new AppError("Card payments are not configured yet", 503);
+  }
+  return new Stripe(process.env.STRIPE_SECRET_KEY);
+};
+
+// until the Flutter app exists, Stripe sends the user back to a small JSON route
+const clientUrl = () => process.env.CLIENT_URL || "http://localhost:3000";
+
+const createCheckoutSession = (booking, tour, user) =>
+  getStripe().checkout.sessions.create({
+    mode: "payment",
+    client_reference_id: String(booking._id),
+    customer_email: user.email,
+    success_url: `${clientUrl()}/api/v1/bookings/payment-result?status=success`,
+    cancel_url: `${clientUrl()}/api/v1/bookings/payment-result?status=cancelled`,
+    expires_at: Math.floor(Date.now() / 1000) + 31 * 60, // Stripe's minimum is 30 minutes
+    line_items: [
+      {
+        quantity: booking.participants,
+        price_data: {
+          currency: "usd",
+          unit_amount: Math.round(booking.unitPrice * 100),
+          product_data: { name: tour.name.en, description: tour.summary.en },
+        },
+      },
+    ],
+  });
+
+// ================= PUBLIC =================
+// GET /tours/:tourId/bookings/availability
+exports.getAvailability = catchAsync(async (req, res, next) => {
+  const tour = await Tour.findById(req.params.tourId).select(
+    "startDates maxGroupSize status",
+  );
+  if (!tour || !tour.isPublic()) {
+    return next(new AppError("No tour found with that ID", 404));
+  }
+  const availability = await Booking.availability(tour);
+  res
+    .status(200)
+    .json({
+      status: "success",
+      results: availability.length,
+      data: { availability },
+    });
+});
+
+// GET /bookings/payment-result  (where Stripe sends the user after paying)
+exports.paymentResult = (req, res) => {
+  const success = req.query.status === "success";
+  res.status(200).json({
+    status: success ? "success" : "cancelled",
+    message: success
+      ? "Payment received. Your booking will be confirmed in a moment."
+      : "Payment was cancelled. Your booking was not confirmed.",
+  });
+};
+
+// ================= USER =================
+// POST /tours/:tourId/bookings
+exports.createBooking = catchAsync(async (req, res, next) => {
+  const tour = await Tour.findById(req.params.tourId);
+  if (!tour || !tour.isPublic()) {
+    return next(new AppError("No tour found with that ID", 404));
+  }
+  if (tour.isOwnedBy(req.user)) {
+    return next(new AppError("You can't book your own tour", 403));
+  }
+
+  const booking = await Booking.reserve(tour, req.user, req.body);
+
+  if (booking.paymentMethod === "cash") {
+    return res.status(201).json({ status: "success", data: { booking } });
+  }
+
+  try {
+    const session = await createCheckoutSession(booking, tour, req.user);
+    booking.stripeSessionId = session.id;
+    await booking.save();
+    res.status(201).json({
+      status: "success",
+      data: { booking, checkoutUrl: session.url },
+    });
+  } catch (err) {
+    await Booking.findByIdAndDelete(booking._id); // free the spots again
+    throw err;
+  }
+});
+
+// GET /users/me/bookings  and  GET /bookings/my
+exports.getMyBookings = catchAsync(async (req, res, next) => {
+  const bookings = await Booking.find({ user: req.user.id })
+    .sort("-createdAt")
+    .populate({ path: "tour", select: "name slug imageCover meetingPoint" });
+
+  res
+    .status(200)
+    .json({ status: "success", results: bookings.length, data: { bookings } });
+});
+
+// PATCH /bookings/:id/cancel
+exports.cancelBooking = catchAsync(async (req, res, next) => {
+  const booking = await Booking.findById(req.params.id);
+  const isAdmin = req.user.role === "admin";
+
+  if (!booking || (!isAdmin && String(booking.user) !== String(req.user._id))) {
+    return next(new AppError("No booking found with that ID", 404));
+  }
+  if (booking.status === "cancelled") {
+    return next(new AppError("This booking is already cancelled", 400));
+  }
+  if (!isAdmin && booking.startDate.getTime() - Date.now() < DAY_MS) {
+    return next(
+      new AppError("Free cancellation closes 24 hours before the start", 400),
+    );
+  }
+
+  // refund card payments first; if it fails, the booking stays as it is
+  if (booking.paid && booking.paymentIntent) {
+    try {
+      await getStripe().refunds.create({
+        payment_intent: booking.paymentIntent,
+      });
+      booking.paid = false;
+    } catch (err) {
+      return next(
+        new AppError("The refund failed. Please contact support.", 502),
+      );
+    }
+  }
+
+  await booking.cancel();
+  res.status(200).json({ status: "success", data: { booking } });
+});
+
+// ================= GUIDE / ADMIN =================
+// GET /bookings/assigned?tour=<id>&startDate=<iso>&status=confirmed
+exports.getAssignedBookings = catchAsync(async (req, res, next) => {
+  const { tour, startDate, status } = req.query;
+  const filter = {};
+
+  // guides only see bookings on their own tours
+  let allowed = null;
+  if (req.user.role !== "admin") {
+    const mine = await Tour.find().ownedBy(req.user).select("_id");
+    allowed = mine.map((t) => String(t._id));
+  }
+
+  if (typeof tour === "string" && tour) {
+    if (allowed && !allowed.includes(tour)) {
+      return next(new AppError("No tour found with that ID", 404));
+    }
+    filter.tour = tour;
+  } else if (allowed) {
+    filter.tour = { $in: allowed };
+  }
+
+  filter.status = ["pending", "confirmed", "cancelled"].includes(status)
+    ? status
+    : { $in: ["pending", "confirmed"] };
+
+  if (
+    typeof startDate === "string" &&
+    !Number.isNaN(new Date(startDate).getTime())
+  ) {
+    filter.startDate = new Date(startDate);
+  }
+
+  const bookings = await Booking.find(filter)
+    .sort("startDate")
+    .populate({ path: "user", select: "name photo email" })
+    .populate({ path: "tour", select: "name slug" });
+
+  const totalParticipants = bookings
+    .filter((b) => b.status === "confirmed")
+    .reduce((sum, b) => sum + b.participants, 0);
+
+  res.status(200).json({
+    status: "success",
+    results: bookings.length,
+    totalParticipants,
+    data: { bookings },
+  });
+});
+
+// admin only (see the routes)
+exports.getAllBookings = factory.getAll(Booking);
+exports.getBooking = factory.getOne(Booking);
+
+// ================= STRIPE WEBHOOK =================
+// needs the RAW body, so it is mounted in app.js before express.json()
+exports.webhookCheckout = async (req, res) => {
+  let event;
+  try {
+    event = getStripe().webhooks.constructEvent(
+      req.body,
+      req.headers["stripe-signature"],
+      process.env.STRIPE_WEBHOOK_SECRET,
+    );
+  } catch (err) {
+    return res.status(400).send(`Webhook error: ${err.message}`);
+  }
+
+  try {
+    const session = event.data.object;
+    if (
+      event.type === "checkout.session.completed" &&
+      session.payment_status === "paid"
+    ) {
+      await Booking.markPaid(session);
+    }
+    if (event.type === "checkout.session.expired") {
+      await Booking.markExpired(session.id);
+    }
+  } catch (err) {
+    console.error("Webhook handling failed:", err);
+    return res.status(500).end(); // Stripe will retry
+  }
+
+  res.status(200).json({ received: true });
+};
+
+
+===== controllers\cityController.js =====
+const multer = require("multer");
+const sharp = require("sharp");
+const City = require("../models/cityModel");
+const Tour = require("../models/tourModel");
+const catchAsync = require("../utils/catchAsync");
+const AppError = require("../utils/appError");
+const factory = require("./handlerFactory");
+
+//    Cover image upload
+const upload = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith("image")) cb(null, true);
+    else
+      cb(new AppError("Not an image! Please upload only images.", 400), false);
+  },
+});
+
+exports.uploadCityImage = upload.single("coverImage");
+
+exports.resizeCityImage = catchAsync(async (req, res, next) => {
+  if (!req.file) return next(new AppError("Please upload a cover image", 400));
+
+  const filename = `city-${req.params.id}-${Date.now()}.jpeg`;
+  await sharp(req.file.buffer)
+    .resize(1200, 800)
+    .toFormat("jpeg")
+    .jpeg({ quality: 90 })
+    .toFile(`public/img/cities/${filename}`);
+
+  req.body = { coverImage: filename }; // only the image field
+  next();
+});
+
+//    Public
+exports.getAllCities = catchAsync(async (req, res, next) => {
+  //populate the tourCount virtual field for each city
+  const cities = await City.find().sort("name.en").populate("tourCount");
+
+  res
+    .status(200)
+    .json({ status: "success", results: cities.length, data: { cities } });
+});
+
+exports.getCity = catchAsync(async (req, res, next) => {
+  const city = await City.findById(req.params.id).populate("tourCount");
+  if (!city) return next(new AppError("No city found with that ID", 404));
+
+  res.status(200).json({ status: "success", data: { city } });
+});
+
+//    Admin
+// don't let an admin delete a city that still has tours
+exports.preventDeleteIfHasTours = catchAsync(async (req, res, next) => {
+  if (await Tour.exists({ city: req.params.id })) {
+    return next(
+      new AppError(
+        "This city still has tours. Move or delete them first.",
+        400,
+      ),
+    );
+  }
+  next();
+});
+
+exports.createCity = factory.createOne(City);
+exports.updateCity = factory.updateOne(City);
+exports.deleteCity = factory.deleteOne(City);
+
+
+===== controllers\errorController.js =====
+const AppError = require("../utils/appError");
+
+const handleCastErrorDB = (err) => {
+  const message = `Invalid ${err.path}: ${err.value}.`;
+  return new AppError(message, 400);
+};
+
+const handleDuplicateFieldsDB = (err) => {
+  const value = err.keyValue ? Object.values(err.keyValue).join(", ") : "value";
+  const message = `Duplicate field value: ${value}. Please use another value!`;
+  return new AppError(message, 400);
+};
+
+const handleValidationErrorDB = (err) => {
+  const errors = Object.values(err.errors).map((el) => el.message);
+  const message = `Invalid input data. ${errors.join(". ")}`;
+  return new AppError(message, 400);
+};
+
+const handleJsonWebTokenErrorDB = () =>
+  new AppError("Invalid token. Please log in again!", 401);
+
+const handleTokenExpiredErrorDB = () =>
+  new AppError("Your token has expired. Please log in again!", 401);
+
+const sendErrorDev = (err, req, res) => {
+  console.error("ERROR ðŸ’¥", err);
+  return res.status(err.statusCode).json({
+    status: err.status,
+    error: err,
+    message: err.message,
+    stack: err.stack,
+  });
+};
+
+const sendErrorProd = (err, req, res) => {
+  if (err.isOperational) {
+    return res.status(err.statusCode).json({
+      status: err.status,
+      message: err.message,
+    });
+  }
+
+  console.error("ERROR ðŸ’¥", err);
+  return res.status(500).json({
+    status: "error",
+    message: "Something went very wrong!",
+  });
+};
+
+module.exports = (err, req, res, next) => {
+  err.statusCode = err.statusCode || 500;
+  err.status = err.status || "error";
+
+  if (process.env.NODE_ENV === "development") {
+    sendErrorDev(err, req, res);
+  } else if (process.env.NODE_ENV === "production") {
+    let error = { ...err };
+    error.name = err.name;
+    error.message = err.message;
+
+    if (error.name === "CastError") error = handleCastErrorDB(error);
+    if (error.code === 11000) error = handleDuplicateFieldsDB(error);
+    if (error.name === "ValidationError")
+      error = handleValidationErrorDB(error);
+    if (error.name === "JsonWebTokenError") error = handleJsonWebTokenErrorDB();
+    if (error.name === "TokenExpiredError") error = handleTokenExpiredErrorDB();
+
+    sendErrorProd(error, req, res);
+  }
+};
+
+
+===== controllers\handlerFactory.js =====
+const catchAsync = require("../utils/catchAsync");
+const AppError = require("../utils/appError");
+const APIFeatures = require("../utils/apiFeatures");
+exports.deleteOne = (Model) =>
+  catchAsync(async (req, res, next) => {
+    const doc = await Model.findByIdAndDelete(req.params.id);
+    if (!doc) {
+      return next(new AppError("No document found with that ID", 404));
+    }
+    res.status(204).json({
+      status: "success",
+      data: null,
+    });
+  });
+
+exports.updateOne = (Model) =>
+  catchAsync(async (req, res, next) => {
+    const doc = await Model.findByIdAndUpdate(req.params.id, req.body, {
+      new: true,
+      runValidators: true,
+    });
+    if (!doc) {
+      return next(new AppError("No document found with that ID", 404));
+    }
+    res.status(200).json({
+      status: "success",
+      data: {
+        doc,
+      },
+    });
+  });
+exports.createOne = (Model) =>
+  catchAsync(async (req, res, next) => {
+    const doc = await Model.create(req.body);
+
+    res.status(201).json({
+      status: "success",
+      data: {
+        data: doc,
+      },
+    });
+  });
+
+exports.getOne = (Model, popOptions) =>
+  catchAsync(async (req, res, next) => {
+    let query = Model.findById(req.params.id);
+    if (popOptions) query = query.populate(popOptions);
+    const doc = await query;
+    if (!doc) {
+      return next(new AppError("No document found with that ID", 404));
+    }
+    res.status(200).json({
+      status: "success",
+      data: {
+        doc,
+      },
+    });
+  });
+
+exports.getAll = (Model) =>
+  catchAsync(async (req, res, next) => {
+    // To allow for nested GET reviews on tour (hack)
+    let filter = {};
+    if (req.params.tourId) filter = { tour: req.params.tourId };
+    //EXECUTE THE QUERY
+    const features = new APIFeatures(Model.find(filter), req.query)
+      .filter()
+      .sort()
+      .limitFields()
+      .paginate();
+    const docs = await features.query;
+
+    //SEND RESPONSE
+    res.status(200).json({
+      status: "success",
+      results: docs.length,
+      data: {
+        docs,
+      },
+    });
+  });
+
+
+===== controllers\reviewController.js =====
+const Review = require("../models/reviewModel");
+const Tour = require("../models/tourModel");
+const catchAsync = require("../utils/catchAsync");
+const AppError = require("../utils/appError");
+const factory = require("./handlerFactory");
+const Booking = require("../models/bookingModel");
+// ---------- before create: POST /tours/:tourId/reviews ----------
+exports.setTourUserIds = catchAsync(async (req, res, next) => {
+  const tour = await Tour.findById(req.params.tourId);
+  if (!tour || !tour.isPublic()) {
+    return next(new AppError("No tour found with that ID", 404));
+  }
+  if (tour.isOwnedBy(req.user)) {
+    return next(new AppError("You can't review your own tour", 403));
+  }
+  if (await Review.exists({ tour: tour._id, user: req.user.id })) {
+    return next(new AppError("You have already reviewed this tour", 400));
+  }
+
+  if (!(await Booking.hasCompleted(req.user.id, tour._id))) {
+    return next(
+      new AppError("You can only review tours you have completed", 403),
+    );
+  }
+
+  // ALWAYS set tour and user from the server, never from the body
+  req.body = {
+    review: req.body.review,
+    rating: req.body.rating,
+    tour: tour._id,
+    user: req.user.id,
+  };
+  next();
+});
+
+// ---------- before update / delete ----------
+exports.checkReviewOwner = catchAsync(async (req, res, next) => {
+  const review = await Review.findById(req.params.id);
+  if (!review) return next(new AppError("No review found with that ID", 404));
+
+  const ownerId = String(review.user._id || review.user);
+  if (req.user.role !== "admin" && ownerId !== String(req.user._id)) {
+    return next(new AppError("You can only change your own reviews", 403));
+  }
+  next();
+});
+
+// only the text and the rating can be edited
+exports.filterReviewBody = (req, res, next) => {
+  req.body = Object.fromEntries(
+    Object.entries(req.body).filter(
+      ([key, value]) =>
+        ["review", "rating"].includes(key) && value !== undefined,
+    ),
+  );
+  next();
+};
+
+// ---------- "my reviews" page ----------
+exports.getMyReviews = catchAsync(async (req, res, next) => {
+  const reviews = await Review.find({ user: req.user.id })
+    .sort("-createdAt")
+    .populate({ path: "tour", select: "name slug imageCover" });
+
+  res
+    .status(200)
+    .json({ status: "success", results: reviews.length, data: { reviews } });
+});
+
+// ---------- factory handlers ----------
+exports.getAllReviews = factory.getAll(Review);
+exports.getReview = factory.getOne(Review);
+exports.createReview = factory.createOne(Review);
+exports.updateReview = factory.updateOne(Review);
+exports.deleteReview = factory.deleteOne(Review);
+
+
+===== controllers\tourController.js =====
+const multer = require("multer");
+const sharp = require("sharp");
+const Tour = require("./../models/tourModel");
+const catchAsync = require("./../utils/catchAsync");
+const AppError = require("./../utils/appError");
+const factory = require("./handlerFactory");
+
+//   IMAGE UPLOAD
+const IMAGE_EXT = /\.(jpe?g|png|webp|gif)$/i;
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: (req, file, cb) => {
+    const isImageMime = file.mimetype.startsWith("image/");
+    const isOctetWithImageExt =
+      file.mimetype === "application/octet-stream" &&
+      IMAGE_EXT.test(file.originalname);
+
+    if (isImageMime || isOctetWithImageExt) cb(null, true);
+    else
+      cb(new AppError("Not an image! Please upload only images.", 400), false);
+  },
+});
+
+exports.uploadTourImages = upload.fields([
+  { name: "imageCover", maxCount: 1 },
+  { name: "images", maxCount: 8 },
+]);
+
+const saveImage = async (buffer, filename) => {
+  await sharp(buffer)
+    .resize(2000, 1333)
+    .toFormat("jpeg")
+    .jpeg({ quality: 90 })
+    .toFile(`public/img/tours/${filename}`);
+  return filename;
+};
+
+exports.resizeTourImages = catchAsync(async (req, res, next) => {
+  if (!req.files || (!req.files.imageCover && !req.files.images)) {
+    return next(new AppError("Please upload an imageCover and/or images", 400));
+  }
+
+  const data = {};
+
+  if (req.files.imageCover) {
+    data.imageCover = await saveImage(
+      req.files.imageCover[0].buffer,
+      `tour-${req.params.id}-${Date.now()}-cover.jpeg`,
+    );
+  }
+
+  if (req.files.images) {
+    // note: this replaces the whole images array
+    data.images = await Promise.all(
+      req.files.images.map(async (file, i) => ({
+        url: await saveImage(
+          file.buffer,
+          `tour-${req.params.id}-${Date.now()}-${i + 1}.jpeg`,
+        ),
+      })),
+    );
+  }
+
+  req.body = data; // only the image fields, nothing else from the client
+  next();
+});
+
+// SECURITY / OWNERSHIP
+const GUIDE_FIELDS = [
+  "name",
+  "summary",
+  "description",
+  "city",
+  "category",
+  "languages",
+  "duration",
+  "durationUnit",
+  "maxGroupSize",
+  "difficulty",
+  "cancellationPolicy",
+  "price",
+  "priceDiscount",
+  "highlights",
+  "included",
+  "notIncluded",
+  "startDates",
+  "meetingPoint",
+  "locations",
+];
+
+// Whitelist: nobody can send bookingsCount, ratings, or (unless admin) status
+exports.filterTourBody = (req, res, next) => {
+  const allowed =
+    req.user.role === "admin"
+      ? [...GUIDE_FIELDS, "guides", "status"]
+      : GUIDE_FIELDS;
+
+  req.body = Object.fromEntries(
+    Object.entries(req.body).filter(([key]) => allowed.includes(key)),
+  );
+  next();
+};
+
+exports.setTourGuide = (req, res, next) => {
+  if (req.user.role === "guide") {
+    req.body.guides = [req.user.id];
+    req.body.status = "pending"; // an admin must approve it
+  }
+  next();
+};
+
+exports.restrictToOwner = catchAsync(async (req, res, next) => {
+  const tour = await Tour.findById(req.params.id);
+  if (!tour) return next(new AppError("No tour found with that ID", 404));
+
+  if (!tour.isOwnedBy(req.user)) {
+    return next(new AppError("You can only manage your own tours", 403));
+  }
+  next();
+});
+
+// PUBLIC: HOME + TOUR PAGE
+const CARD_FIELDS =
+  "name slug summary imageCover price priceDiscount duration durationUnit category city guides ratingsAverage ratingsQuantity bookingsCount startDates";
+
+exports.getAllTours = catchAsync(async (req, res, next) => {
+  const [tours, total] = await Promise.all([
+    Tour.findPublic(req.query)
+      .select(CARD_FIELDS)
+      .populate("city", "name slug")
+      .populate(
+        "guides",
+        "name"),
+    Tour.countPublic(req.query),
+  ]);
+
+  res.status(200).json({
+    status: "success",
+    results: tours.length,
+    total,
+    page: Number(req.query.page) || 1,
+    data: { tours },
+  });
+});
+
+exports.getTour = catchAsync(async (req, res, next) => {
+  const tour = await Tour.findById(req.params.id)
+    .populate("city", "name slug")
+    .populate(
+      "guides",
+      "name photo guideProfile.bio guideProfile.languages guideProfile.yearsOfExperience",
+    )
+    .populate("reviews");
+  if (!tour || !tour.isPublic()) {
+    return next(new AppError("No tour found with that ID", 404));
+  }
+
+  res.status(200).json({ status: "success", data: { tour } });
+});
+
+// the guide dashboard: only the guide can see their own tours, in any status
+exports.getMyTours = catchAsync(async (req, res, next) => {
+  const tours = await Tour.find()
+    .ownedBy(req.user)
+    .select(`${CARD_FIELDS} status`)
+    .sort("-createdAt")
+    .populate("city", "name");
+
+  res
+    .status(200)
+    .json({ status: "success", results: tours.length, data: { tours } });
+});
+
+// For the edit page: a guide can open their own tour in any status
+exports.getMyTour = catchAsync(async (req, res, next) => {
+  const tour = await Tour.findById(req.params.id)
+    .populate("city", "name slug")
+    .populate(
+      "guides",
+      "name photo guideProfile.bio guideProfile.languages guideProfile.yearsOfExperience",
+    );
+
+  if (!tour || !tour.isOwnedBy(req.user)) {
+    return next(new AppError("No tour found with that ID", 404));
+  }
+
+  res.status(200).json({ status: "success", data: { tour } });
+});
+
+exports.createTour = factory.createOne(Tour);
+exports.updateTour = factory.updateOne(Tour);
+exports.deleteTour = factory.deleteOne(Tour);
+
+exports.getTourStats = catchAsync(async (req, res, next) => {
+  const stats = await Tour.statsForGuide(req.user);
+  res.status(200).json({ status: "success", data: { stats } });
+});
+
+exports.getMonthlyPlan = catchAsync(async (req, res, next) => {
+  const year = Number(req.params.year);
+  if (!Number.isInteger(year)) {
+    return next(new AppError("Please provide a valid year", 400));
+  }
+
+  const plan = await Tour.monthlyPlan(req.user, year);
+  res.status(200).json({ status: "success", data: { plan } });
+});
+
+// NEAR ME (optional)
+const parseLatLng = (latlng) => {
+  const [lat, lng] = (latlng || "").split(",").map(Number);
+  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+};
+
+exports.getToursWithin = catchAsync(async (req, res, next) => {
+  const { distance, latlng, unit } = req.params;
+  const point = parseLatLng(latlng);
+  if (!point) {
+    return next(
+      new AppError("Please provide latitude and longitude as lat,lng", 400),
+    );
+  }
+
+  const radius = unit === "mi" ? distance / 3963.2 : distance / 6378.1;
+  const tours = await Tour.within(point.lat, point.lng, radius).select(
+    CARD_FIELDS,
+  );
+
+  res
+    .status(200)
+    .json({ status: "success", results: tours.length, data: { tours } });
+});
+
+exports.getDistances = catchAsync(async (req, res, next) => {
+  const { latlng, unit } = req.params;
+  const point = parseLatLng(latlng);
+  if (!point) {
+    return next(
+      new AppError("Please provide latitude and longitude as lat,lng", 400),
+    );
+  }
+
+  const multiplier = unit === "mi" ? 0.000621371 : 0.001;
+  const distances = await Tour.distancesFrom(point.lat, point.lng, multiplier);
+
+  res.status(200).json({ status: "success", data: { distances } });
+});
+
+
+===== controllers\userController.js =====
+const multer = require("multer");
+const sharp = require("sharp");
+const User = require("../models/userModel");
+const catchAsync = require("../utils/catchAsync");
+const AppError = require("../utils/appError");
+const factory = require("./handlerFactory");
+
+// ===================== PHOTO UPLOAD =====================
+const upload = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith("image")) cb(null, true);
+    else
+      cb(new AppError("Not an image! Please upload only images.", 400), false);
+  },
+});
+
+exports.uploadUserPhoto = upload.single("photo");
+
+exports.resizeUserPhoto = catchAsync(async (req, res, next) => {
+  if (!req.file) return next();
+
+  req.file.filename = `user-${req.user.id}-${Date.now()}.jpeg`;
+
+  await sharp(req.file.buffer)
+    .resize(500, 500)
+    .toFormat("jpeg")
+    .jpeg({ quality: 90 })
+    .toFile(`public/img/users/${req.file.filename}`);
+
+  next();
+});
+
+// ======================== HELPERS ========================
+const filterObj = (obj, ...allowedFields) =>
+  Object.fromEntries(
+    Object.entries(obj).filter(([key]) => allowedFields.includes(key)),
+  );
+
+// ===================== MY ACCOUNT =====================
+exports.getMe = (req, res, next) => {
+  req.params.id = req.user.id;
+  next();
+};
+
+exports.updateMe = catchAsync(async (req, res, next) => {
+  // 1) Error if the user POSTs password data
+  if (req.body.password || req.body.passwordConfirm) {
+    return next(
+      new AppError(
+        "This route is not for password updates. Please use /updateMyPassword.",
+        400,
+      ),
+    );
+  }
+
+  // 2) Only allow these fields (never role, active, etc.)
+  const filteredBody = filterObj(req.body, "name", "email");
+  if (req.file) filteredBody.photo = req.file.filename;
+
+  // 3) Update the user document
+  const updatedUser = await User.findByIdAndUpdate(req.user.id, filteredBody, {
+    new: true,
+    runValidators: true,
+  });
+
+  res.status(200).json({ status: "success", data: { user: updatedUser } });
+});
+
+exports.deleteMe = catchAsync(async (req, res, next) => {
+  await User.findByIdAndUpdate(req.user.id, { active: false });
+  res.status(204).json({ status: "success", data: null });
+});
+
+// ================= GUIDE APPLICATION (user) =================
+const PROFILE_FIELDS = ["bio", "languages", "phone", "yearsOfExperience"];
+
+exports.applyAsGuide = catchAsync(async (req, res, next) => {
+  const { role, guideProfile } = req.user;
+
+  if (role !== "user") {
+    return next(new AppError("Your account is already a guide or admin", 400));
+  }
+  if (guideProfile.status === "pending") {
+    return next(new AppError("Your application is already under review", 400));
+  }
+
+  await req.user.submitGuideApplication(filterObj(req.body, ...PROFILE_FIELDS));
+
+  res.status(200).json({
+    status: "success",
+    message: "Application submitted. An admin will review it.",
+  });
+});
+
+exports.updateGuideProfile = catchAsync(async (req, res, next) => {
+  await req.user.updateGuideProfile(filterObj(req.body, ...PROFILE_FIELDS));
+
+  res
+    .status(200)
+    .json({ status: "success", data: { guideProfile: req.user.guideProfile } });
+});
+
+// ================= GUIDE APPLICATION (admin) =================
+exports.getGuideApplications = catchAsync(async (req, res, next) => {
+  const applications = await User.pendingGuides().select(
+    "name email photo guideProfile",
+  );
+
+  res
+    .status(200)
+    .json({
+      status: "success",
+      results: applications.length,
+      data: { applications },
+    });
+});
+
+exports.reviewGuideApplication = catchAsync(async (req, res, next) => {
+  const { decision } = req.body; // "approve" or "reject"
+  if (!["approve", "reject"].includes(decision)) {
+    return next(new AppError('decision must be "approve" or "reject"', 400));
+  }
+
+  const user = await User.findById(req.params.id);
+  if (!user || user.guideProfile.status !== "pending") {
+    return next(
+      new AppError("No pending application found for that user", 404),
+    );
+  }
+
+  if (decision === "approve") await user.approveGuide();
+  else await user.rejectGuide();
+
+  res.status(200).json({
+    status: "success",
+    data: {
+      user: {
+        id: user.id,
+        role: user.role,
+        guideStatus: user.guideProfile.status,
+      },
+    },
+  });
+});
+
+// ======================= ADMIN: USERS =======================
+// admins can only change these fields (never a raw password)
+exports.filterAdminUpdate = (req, res, next) => {
+  req.body = filterObj(req.body, "name", "email", "role");
+  next();
+};
+
+exports.getAllUsers = factory.getAll(User);
+exports.getUser = factory.getOne(User);
+exports.updateUser = factory.updateOne(User);
+exports.deleteUser = factory.deleteOne(User);
+
+
+===== dev-data\data\import-dev-data.js =====
+const dns = require("node:dns");
+dns.setServers(["8.8.8.8", "8.8.4.4", "1.1.1.1"]);
+dns.setDefaultResultOrder("ipv4first");
+const fs = require("fs");
+const path = require("path");
+require("dotenv").config({
+  path: path.join(__dirname, "..", "..", "config.env"),
+});
+const mongoose = require("mongoose");
+const User = require("../../models/userModel");
+const City = require("../../models/cityModel");
+const Tour = require("../../models/tourModel");
+const Booking = require("../../models/bookingModel");
+
+if (process.env.NODE_ENV === "production") {
+  console.log("Refusing to run when NODE_ENV=production");
+  process.exit(1);
+}
+
+const DB = process.env.DATABASE.replace(
+  "<PASSWORD>",
+  process.env.DATABASE_PASSWORD,
+);
+
+// READ JSON FILES
+const read = (file) =>
+  JSON.parse(fs.readFileSync(path.join(__dirname, file), "utf-8"));
+const bookings = read("bookings.json");
+const users = read("users.json");
+const cities = read("cities.json");
+const tours = read("tours.json");
+
+// Defaults applied to every tour that doesn't set its own value
+const TOUR_DEFAULTS = {
+  languages: ["Arabic", "English"],
+  durationUnit: "hours",
+  difficulty: "easy",
+  status: "approved",
+  imageCover: "default-tour.jpg",
+  included: [
+    { en: "Licensed local guide", ar: "Ù…Ø±Ø´Ø¯ Ù…Ø­Ù„ÙŠ Ù…Ø±Ø®Ù‘Øµ" },
+    { en: "Bottled water", ar: "Ù…ÙŠØ§Ù‡ Ù…Ø¹Ø¨Ø£Ø©" },
+  ],
+  notIncluded: [
+    { en: "Meals (unless stated)", ar: "Ø§Ù„ÙˆØ¬Ø¨Ø§Øª (Ù…Ø§ Ù„Ù… ÙŠÙØ°ÙƒØ±)" },
+    { en: "Tips for the guide", ar: "Ø¥ÙƒØ±Ø§Ù…ÙŠØ© Ø§Ù„Ù…Ø±Ø´Ø¯" },
+  ],
+};
+
+// DELETE ONLY THE SEEDED DATA (your own accounts are not touched)
+const deleteData = async () => {
+  const bk = await Booking.deleteMany({
+    $or: [
+      { _id: { $in: bookings.map((x) => x._id) } },
+      { user: { $in: users.map((x) => x._id) } },
+      { tour: { $in: tours.map((x) => x._id) } },
+    ],
+  });
+
+  const oldCities = await City.find({
+    $or: [
+      { _id: { $in: cities.map((c) => c._id) } },
+      { "name.en": { $in: cities.map((c) => c.name.en) } }, // e.g. a Damascus made by hand
+    ],
+  }).select("_id");
+  const cityIds = oldCities.map((c) => c._id);
+
+  const t = await Tour.deleteMany({
+    $or: [
+      { _id: { $in: tours.map((x) => x._id) } },
+      { city: { $in: cityIds } },
+    ],
+  });
+  const c = await City.deleteMany({ _id: { $in: cityIds } });
+  const u = await User.deleteMany({
+    $or: [
+      { _id: { $in: users.map((x) => x._id) } },
+      { email: { $in: users.map((x) => x.email) } },
+    ],
+  });
+  console.log(
+    `Deleted ${t.deletedCount} tours, ${c.deletedCount} cities, ${u.deletedCount} users, ${bk.deletedCount} bookings`
+  );
+};
+
+// IMPORT DATA INTO DB
+const importData = async () => {
+  await User.create(users); // create() runs the password hashing
+  await City.create(cities); // create() runs the slug hook
+  await Tour.create(tours.map((t) => ({ ...TOUR_DEFAULTS, ...t })));
+  await Booking.create(bookings);
+  console.log("Data successfully loaded!");
+};
+
+const run = async () => {
+  const mode = process.argv[2];
+  if (!["--import", "--delete"].includes(mode)) {
+    console.log(
+      "Usage: node dev-data/data/import-dev-data.js --import | --delete",
+    );
+    process.exit(1);
+  }
+
+  try {
+    await mongoose.connect(DB);
+    await deleteData(); // always clean first, so --import can be re-run safely
+    if (mode === "--import") await importData();
+  } catch (err) {
+    console.error("Failed:", err);
+  } finally {
+    await mongoose.disconnect();
+    process.exit(0);
+  }
+};
+
+run();
+
+
+===== models\bookingModel.js =====
+const mongoose = require("mongoose");
+const Tour = require("./tourModel");
+const AppError = require("../utils/appError");
+
+// A pending card booking holds its spots this long. Stripe sessions expire
+// after 31 minutes, so a payment can never complete after the hold is gone.
+const HOLD_MS = 35 * 60 * 1000;
+
+const bookingSchema = new mongoose.Schema(
+  {
+    tour: {
+      type: mongoose.Schema.ObjectId,
+      ref: "Tour",
+      required: [true, "A booking must belong to a tour"],
+    },
+    user: {
+      type: mongoose.Schema.ObjectId,
+      ref: "User",
+      required: [true, "A booking must belong to a user"],
+    },
+    startDate: { type: Date, required: [true, "Please choose a start date"] },
+    participants: {
+      type: Number,
+      required: true,
+      min: [1, "At least 1 participant"],
+      max: [50, "At most 50 participants"],
+      validate: {
+        validator: Number.isInteger,
+        message: "Must be a whole number",
+      },
+    },
+    unitPrice: { type: Number, required: true }, // price per person, frozen at booking time
+    totalPrice: { type: Number, required: true },
+    paymentMethod: { type: String, enum: ["card", "cash"], required: true },
+    paid: { type: Boolean, default: false },
+    status: {
+      type: String,
+      enum: ["pending", "confirmed", "cancelled"],
+      default: "pending",
+    },
+    stripeSessionId: String,
+    paymentIntent: String,
+    cancelledAt: Date,
+  },
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  },
+);
+
+bookingSchema.index({ user: 1, createdAt: -1 });
+bookingSchema.index({ tour: 1, startDate: 1, status: 1 });
+bookingSchema.index({ stripeSessionId: 1 }, { sparse: true });
+
+// bookings that currently hold spots
+const activeFilter = () => ({
+  $or: [
+    { status: "confirmed" },
+    { status: "pending", createdAt: { $gt: new Date(Date.now() - HOLD_MS) } },
+  ],
+});
+
+// ======================== STATICS ========================
+bookingSchema.statics.bookedCount = async function (tourId, startDate) {
+  const [row] = await this.aggregate([
+    {
+      $match: {
+        tour: new mongoose.Types.ObjectId(String(tourId)),
+        startDate: new Date(startDate),
+        ...activeFilter(),
+      },
+    },
+    { $group: { _id: null, total: { $sum: "$participants" } } },
+  ]);
+  return row ? row.total : 0;
+};
+
+// spots left for each upcoming date of a tour
+bookingSchema.statics.availability = async function (tour) {
+  const upcoming = tour.startDates.filter((d) => d.getTime() > Date.now());
+  return Promise.all(
+    upcoming.map(async (d) => {
+      const booked = await this.bookedCount(tour._id, d);
+      return {
+        startDate: d,
+        maxGroupSize: tour.maxGroupSize,
+        booked,
+        spotsLeft: Math.max(tour.maxGroupSize - booked, 0),
+      };
+    }),
+  );
+};
+
+// all the booking rules live here
+bookingSchema.statics.reserve = async function (
+  tour,
+  user,
+  { startDate, participants, paymentMethod },
+) {
+  const people = Number(participants);
+  if (!Number.isInteger(people) || people < 1) {
+    throw new AppError(
+      "participants must be a whole number of at least 1",
+      400,
+    );
+  }
+  if (!["card", "cash"].includes(paymentMethod)) {
+    throw new AppError('paymentMethod must be "card" or "cash"', 400);
+  }
+  if (!tour.hasStartDate(startDate)) {
+    throw new AppError("That start date is not available for this tour", 400);
+  }
+
+  const date = new Date(startDate);
+
+  if (
+    await this.exists({
+      tour: tour._id,
+      user: user._id,
+      startDate: date,
+      ...activeFilter(),
+    })
+  ) {
+    throw new AppError("You already booked this tour for that date", 400);
+  }
+
+  const left = tour.maxGroupSize - (await this.bookedCount(tour._id, date));
+  if (people > left) {
+    throw new AppError(
+      left > 0
+        ? `Only ${left} spot(s) left for that date`
+        : "That date is fully booked",
+      400,
+    );
+  }
+
+  const unitPrice = tour.finalPrice;
+  const booking = await this.create({
+    tour: tour._id,
+    user: user._id,
+    startDate: date,
+    participants: people,
+    unitPrice,
+    totalPrice: unitPrice * people,
+    paymentMethod,
+    status: paymentMethod === "cash" ? "confirmed" : "pending",
+  });
+
+  if (booking.status === "confirmed") await Tour.registerBooking(tour._id);
+  return booking;
+};
+
+// called by the Stripe webhook (safe to run twice: only a pending booking changes)
+bookingSchema.statics.markPaid = async function (session) {
+  const booking = await this.findOneAndUpdate(
+    { _id: session.client_reference_id, status: "pending" },
+    { status: "confirmed", paid: true, paymentIntent: session.payment_intent },
+    { new: true },
+  );
+  if (booking) await Tour.registerBooking(booking.tour);
+  return booking;
+};
+
+bookingSchema.statics.markExpired = function (stripeSessionId) {
+  return this.findOneAndUpdate(
+    { stripeSessionId, status: "pending" },
+    { status: "cancelled", cancelledAt: new Date() },
+  );
+};
+
+// used by the review rule: a confirmed booking whose date has passed
+bookingSchema.statics.hasCompleted = function (userId, tourId) {
+  return this.exists({
+    user: userId,
+    tour: tourId,
+    status: "confirmed",
+    startDate: { $lt: new Date() },
+  });
+};
+
+// ================== INSTANCE METHODS ==================
+bookingSchema.methods.cancel = async function () {
+  const wasConfirmed = this.status === "confirmed";
+  this.status = "cancelled";
+  this.cancelledAt = new Date();
+  await this.save();
+  if (wasConfirmed) await Tour.registerBooking(this.tour, -1);
+  return this;
+};
+
+module.exports = mongoose.model("Booking", bookingSchema);
+
+
+===== models\cityModel.js =====
+const mongoose = require("mongoose");
+const slugify = require("slugify");
+
+const citySchema = new mongoose.Schema(
+  {
+    name: {
+      ar: {
+        type: String,
+        required: [true, "Arabic name is required"],
+        trim: true,
+      },
+      en: {
+        type: String,
+        required: [true, "English name is required"],
+        trim: true,
+      },
+    },
+    slug: { type: String, unique: true },
+    coverImage: String,
+    description: { ar: String, en: String },
+  },
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  },
+);
+
+// number of APPROVED tours, for the city card
+citySchema.virtual("tourCount", {
+  ref: "Tour",
+  localField: "_id",
+  foreignField: "city",
+  count: true,
+  match: { status: "approved" },
+});
+
+// slug from the English name
+citySchema.pre("save", function () {
+  if (this.isModified("name")) {
+    this.slug = slugify(this.name.en, { lower: true });
+  }
+});
+
+// Update slug when the English name is updated
+citySchema.pre("findOneAndUpdate", function () {
+  const update = this.getUpdate() || {};
+  const en =
+    update.name?.en ??
+    update["name.en"] ??
+    update.$set?.name?.en ??
+    update.$set?.["name.en"];
+  if (en) this.set({ slug: slugify(en, { lower: true }) });
+});
+
+module.exports = mongoose.model("City", citySchema);
+
+
+===== models\reviewModel.js =====
+const mongoose = require("mongoose");
+const Tour = require("./tourModel");
+
+const reviewSchema = new mongoose.Schema(
+  {
+    review: {
+      type: String,
+      trim: true,
+      required: [true, "Review can not be empty"],
+      maxlength: [1000, "A review must be 1000 characters or fewer"],
+    },
+    rating: {
+      type: Number,
+      required: [true, "Please give a rating"],
+      min: [1, "Rating must be at least 1"],
+      max: [5, "Rating must be at most 5"],
+    },
+    tour: {
+      type: mongoose.Schema.ObjectId,
+      ref: "Tour",
+      required: [true, "Review must belong to a tour"],
+    },
+    user: {
+      type: mongoose.Schema.ObjectId,
+      ref: "User",
+      required: [true, "Review must belong to a user"],
+    },
+  },
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  },
+);
+
+// one review per user per tour
+reviewSchema.index({ tour: 1, user: 1 }, { unique: true });
+reviewSchema.index({ user: 1, createdAt: -1 });
+
+// show who wrote it
+reviewSchema.pre(/^find/, function () {
+  this.populate({ path: "user", select: "name photo" });
+});
+
+// recalculate the tour's average rating and review count
+reviewSchema.statics.calcAverageRatings = async function (tourId) {
+  const stats = await this.aggregate([
+    { $match: { tour: tourId } },
+    {
+      $group: {
+        _id: "$tour",
+        nRating: { $sum: 1 },
+        avgRating: { $avg: "$rating" },
+      },
+    },
+  ]);
+
+  await Tour.findByIdAndUpdate(tourId, {
+    ratingsQuantity: stats.length ? stats[0].nRating : 0,
+    ratingsAverage: stats.length ? stats[0].avgRating : 0,
+  });
+};
+
+// after a review is created
+reviewSchema.post("save", async function () {
+  await this.constructor.calcAverageRatings(this.tour);
+});
+
+// after a review is updated or deleted (findByIdAndUpdate / findByIdAndDelete)
+reviewSchema.pre(/^findOneAnd/, async function () {
+  this.r = await this.model.findOne(this.getFilter());
+});
+reviewSchema.post(/^findOneAnd/, async function () {
+  if (this.r) await this.r.constructor.calcAverageRatings(this.r.tour);
+});
+
+module.exports = mongoose.model("Review", reviewSchema);
+
+
+===== models\tourModel.js =====
+const mongoose = require("mongoose");
+const slugify = require("slugify");
+
+const bilingual = (required = false) => ({
+  ar: {
+    type: String,
+    trim: true,
+    required: required && [true, "Arabic text is required"],
+  },
+  en: {
+    type: String,
+    trim: true,
+    required: required && [true, "English text is required"],
+  },
+});
+
+const geoPoint = {
+  type: { type: String, enum: ["Point"] },
+  coordinates: [Number], // [longitude, latitude]
+  address: String,
+  description: String,
+};
+
+const tourSchema = new mongoose.Schema(
+  {
+    name: bilingual(true),
+    slug: String,
+    summary: bilingual(true),
+    description: bilingual(),
+
+    city: {
+      type: mongoose.Schema.ObjectId,
+      ref: "City",
+      required: [true, "A tour must belong to a city"],
+    },
+    category: {
+      type: String,
+      enum: [
+        "historical",
+        "nature",
+        "food",
+        "religious",
+        "adventure",
+        "beach",
+        "cultural",
+      ],
+      required: [true, "A tour must have a category"],
+    },
+    guides: [{ type: mongoose.Schema.ObjectId, ref: "User" }],
+    languages: [String],
+
+    duration: { type: Number, required: [true, "A tour must have a duration"] },
+    durationUnit: { type: String, enum: ["hours", "days"], default: "hours" },
+    maxGroupSize: {
+      type: Number,
+      required: [true, "A tour must have a group size"],
+    },
+    difficulty: { type: String, enum: ["easy", "medium", "difficult"] },
+    cancellationPolicy: {
+      type: String,
+      default: "Free cancellation up to 24h before",
+    },
+
+    price: { type: Number, required: [true, "A tour must have a price"] },
+    priceDiscount: {
+      type: Number,
+      validate: {
+        validator: function (val) {
+          // on update `this` is a query without a price: skip the check there
+          return this.price === undefined || val < this.price;
+        },
+        message: "Discount price ({VALUE}) should be below regular price",
+      },
+    },
+
+    highlights: [bilingual()],
+    included: [bilingual()],
+    notIncluded: [bilingual()],
+
+    imageCover: {
+      default: "default-tour.jpg",
+      type: String,
+      required: [true, "A tour must have a cover image"],
+    },
+    images: [{ url: String, caption: bilingual() }],
+
+    startDates: [Date],
+    meetingPoint: geoPoint,
+    locations: [{ ...geoPoint, day: Number }],
+
+    ratingsAverage: {
+      type: Number,
+      default: 0,
+      min: [0, "Rating must be above 0"],
+      max: [5, "Rating must be below 5.0"],
+      set: (val) => Math.round(val * 10) / 10,
+    },
+    ratingsQuantity: { type: Number, default: 0 },
+    bookingsCount: { type: Number, default: 0 },
+
+    status: {
+      type: String,
+      enum: ["pending", "approved", "rejected"],
+      default: "pending",
+    },
+  },
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  },
+);
+
+//   INDEXES
+tourSchema.index({ status: 1, bookingsCount: -1 });
+tourSchema.index({ city: 1, status: 1 });
+tourSchema.index({ price: 1, ratingsAverage: -1 });
+tourSchema.index({ slug: 1 });
+tourSchema.index({ meetingPoint: "2dsphere" });
+
+//  == VIRTUALS  ==
+tourSchema.virtual("reviews", {
+  ref: "Review",
+  foreignField: "tour",
+  localField: "_id",
+});
+
+tourSchema.virtual("isTopRated").get(function () {
+  return this.ratingsAverage >= 4.8 && this.ratingsQuantity >= 50;
+});
+
+tourSchema.virtual("finalPrice").get(function () {
+  return this.priceDiscount ? this.price - this.priceDiscount : this.price;
+});
+
+tourSchema.virtual("nextStartDate").get(function () {
+  const now = Date.now();
+  const upcoming = (this.startDates || [])
+    .filter((d) => d.getTime() > now)
+    .sort((a, b) => a - b);
+  return upcoming[0] || null;
+});
+
+//   QUERY HELPERS
+// Chainable pieces: Tour.find().approved().sortBy("rating").paginate(1, 10)
+const SORTS = {
+  bookings: "-bookingsCount", // default = hot tours
+  rating: "-ratingsAverage",
+  price: "price",
+  newest: "-createdAt",
+};
+
+tourSchema.query.approved = function () {
+  return this.where({ status: "approved" });
+};
+
+tourSchema.query.ownedBy = function (user) {
+  return user.role === "admin" ? this : this.where({ guides: user._id });
+};
+
+tourSchema.query.sortBy = function (key) {
+  const sort =
+    typeof key === "string" && Object.hasOwn(SORTS, key)
+      ? SORTS[key]
+      : SORTS.bookings;
+  return this.sort(sort);
+};
+
+tourSchema.query.paginate = function (page, limit) {
+  const p = Math.max(Number(page) || 1, 1);
+  const l = Math.min(Math.max(Number(limit) || 10, 1), 50);
+  return this.skip((p - 1) * l).limit(l);
+};
+
+//   STATICS
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const scopeToUser = (user) =>
+  user.role === "admin" ? {} : { guides: user._id };
+
+// Public filter used by the home page (only approved tours)
+tourSchema.statics.buildFilter = function (params = {}) {
+  const { city, category, search, minPrice, maxPrice } = params;
+  const filter = { status: "approved" };
+
+  // typeof checks stop query-injection like ?city[$ne]=x
+  if (typeof city === "string" && city) filter.city = city;
+  if (typeof category === "string" && category) filter.category = category;
+
+  if (minPrice || maxPrice) {
+    filter.price = {};
+    if (minPrice) filter.price.$gte = Number(minPrice);
+    if (maxPrice) filter.price.$lte = Number(maxPrice);
+  }
+
+  if (typeof search === "string" && search.trim()) {
+    const rx = new RegExp(escapeRegex(search.trim()), "i");
+    filter.$or = [{ "name.en": rx }, { "name.ar": rx }];
+  }
+  return filter;
+};
+
+tourSchema.statics.findPublic = function (params = {}) {
+  return this.find(this.buildFilter(params))
+    .sortBy(params.sort)
+    .paginate(params.page, params.limit);
+};
+
+tourSchema.statics.countPublic = function (params = {}) {
+  return this.countDocuments(this.buildFilter(params));
+};
+
+tourSchema.statics.statsForGuide = function (user) {
+  return this.aggregate([
+    { $match: scopeToUser(user) },
+    {
+      $group: {
+        _id: "$category",
+        numTours: { $sum: 1 },
+        numRatings: { $sum: "$ratingsQuantity" },
+        numBookings: { $sum: "$bookingsCount" },
+        avgRating: { $avg: "$ratingsAverage" },
+        avgPrice: { $avg: "$price" },
+        minPrice: { $min: "$price" },
+        maxPrice: { $max: "$price" },
+      },
+    },
+    { $sort: { numBookings: -1 } },
+  ]);
+};
+
+const MONTHS = [
+  "",
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+tourSchema.statics.monthlyPlan = function (user, year) {
+  return this.aggregate([
+    { $match: scopeToUser(user) },
+    { $unwind: "$startDates" },
+    {
+      $match: {
+        startDates: {
+          $gte: new Date(`${year}-01-01`),
+          $lte: new Date(`${year}-12-31`),
+        },
+      },
+    },
+    { $sort: { startDates: 1 } },
+    {
+      $group: {
+        _id: { $month: "$startDates" },
+        numTours: { $sum: 1 },
+        tours: {
+          $push: {
+            id: "$_id",
+            name: "$name",
+            startDate: "$startDates",
+          },
+        },
+      },
+    },
+    {
+      $addFields: {
+        month: "$_id",
+        monthName: { $arrayElemAt: [MONTHS, "$_id"] },
+      },
+    },
+    { $project: { _id: 0 } },
+    { $sort: { month: 1 } },
+  ]);
+};
+// find tours within a radius (in radians) of a point
+tourSchema.statics.within = function (lat, lng, radius) {
+  return this.find({
+    meetingPoint: { $geoWithin: { $centerSphere: [[lng, lat], radius] } },
+  }).approved();
+};
+
+tourSchema.statics.distancesFrom = function (lat, lng, multiplier) {
+  return this.aggregate([
+    {
+      $geoNear: {
+        near: { type: "Point", coordinates: [lng, lat] },
+        distanceField: "distance",
+        distanceMultiplier: multiplier,
+        key: "meetingPoint",
+        query: { status: "approved" },
+      },
+    },
+    { $project: { distance: 1, name: 1 } },
+  ]);
+};
+
+// Call this from the booking flow when a booking succeeds
+tourSchema.statics.registerBooking = function (tourId, qty = 1) {
+  return this.findByIdAndUpdate(tourId, { $inc: { bookingsCount: qty } });
+};
+
+//    INSTANCE METHODS
+tourSchema.methods.isOwnedBy = function (user) {
+  if (user.role === "admin") return true;
+  return this.guides.some((g) => String(g._id || g) === String(user._id));
+};
+
+tourSchema.methods.isPublic = function () {
+  return this.status === "approved";
+};
+
+tourSchema.methods.hasStartDate = function (date) {
+  const time = new Date(date).getTime();
+  return (
+    !Number.isNaN(time) &&
+    time > Date.now() &&
+    this.startDates.some((d) => d.getTime() === time)
+  );
+};
+
+//   MIDDLEWARE
+// Slug from the English name (on create / save)
+tourSchema.pre("save", function () {
+  if (this.isModified("name")) {
+    this.slug = slugify(this.name.en, { lower: true });
+  }
+});
+
+// Keep the slug in sync when a tour is renamed through an update
+tourSchema.pre("findOneAndUpdate", function () {
+  const update = this.getUpdate() || {};
+  const en =
+    update.name?.en ??
+    update["name.en"] ??
+    update.$set?.name?.en ??
+    update.$set?.["name.en"];
+  if (en) this.set({ slug: slugify(en, { lower: true }) });
+
+  // geo points need type: "Point" on updates too
+  if (update.meetingPoint?.coordinates?.length) {
+    update.meetingPoint.type = "Point";
+  }
+  if (Array.isArray(update.locations)) {
+    update.locations.forEach((loc) => {
+      if (loc.coordinates?.length) loc.type = "Point";
+    });
+  }
+});
+
+// for
+tourSchema.pre("validate", function () {
+  if (this.meetingPoint?.coordinates?.length) {
+    this.meetingPoint.type = "Point";
+  } else {
+    this.meetingPoint = undefined;
+  }
+
+  if (Array.isArray(this.locations)) {
+    this.locations.forEach((loc) => {
+      if (loc.coordinates?.length) loc.type = "Point";
+    });
+  }
+});
+
+module.exports = mongoose.model("Tour", tourSchema);
+
+
+===== models\userModel.js =====
+const crypto = require("crypto");
+const mongoose = require("mongoose");
+const validator = require("validator");
+const bcrypt = require("bcryptjs");
+
+const GUIDE_PROFILE_FIELDS = ["bio", "languages", "phone", "yearsOfExperience"];
+
+const userSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, "Please tell us your name!"],
+      trim: true,
+    },
+    email: {
+      type: String,
+      required: [true, "Please provide your email"],
+      unique: true,
+      lowercase: true,
+      trim: true,
+      validate: [validator.isEmail, "Please provide a valid email"],
+    },
+    photo: { type: String, default: "default.jpg" },
+    role: {
+      type: String,
+      enum: ["user", "guide", "admin"],
+      default: "user",
+    },
+    password: {
+      type: String,
+      required: [true, "Please provide a password"],
+      minlength: [8, "Password must be at least 8 characters"],
+      select: false,
+    },
+    passwordConfirm: {
+      type: String,
+      required: [true, "Please confirm your password"],
+      validate: {
+        // only works on CREATE and SAVE
+        validator: function (el) {
+          return el === this.password;
+        },
+        message: "Passwords are not the same!",
+      },
+    },
+    passwordChangedAt: Date,
+    passwordResetToken: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
+    active: { type: Boolean, default: true, select: false },
+
+    guideProfile: {
+      bio: { ar: String, en: String },
+      languages: [String],
+      phone: String,
+      yearsOfExperience: { type: Number, min: 0 },
+      status: {
+        type: String,
+        enum: ["none", "pending", "approved", "rejected"],
+        default: "none",
+      },
+    },
+  },
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  },
+);
+
+//    MIDDLEWARE   
+userSchema.pre("save", async function () {
+  if (!this.isModified("password")) return;
+  this.password = await bcrypt.hash(this.password, 12);
+  this.passwordConfirm = undefined; // don't store it
+});
+
+userSchema.pre("save", function () {
+  if (!this.isModified("password") || this.isNew) return;
+  this.passwordChangedAt = Date.now() - 1000; // token is issued after this
+});
+
+// hide deactivated users from every find query
+userSchema.pre(/^find/, function () {
+  this.find({ active: { $ne: false } });
+});
+
+//    INSTANCE METHODS   
+userSchema.methods.correctPassword = async function (candidate, userPassword) {
+  return bcrypt.compare(candidate, userPassword);
+};
+
+userSchema.methods.changedPasswordAfter = function (JWTTimestamp) {
+  if (this.passwordChangedAt) {
+    const changedAt = parseInt(this.passwordChangedAt.getTime() / 1000, 10);
+    return JWTTimestamp < changedAt;
+  }
+  return false;
+};
+
+userSchema.methods.createPasswordResetToken = function () {
+  const resetToken = crypto.randomBytes(32).toString("hex");
+  this.passwordResetToken = crypto
+    .createHash("sha256")
+    .update(resetToken)
+    .digest("hex");
+  this.passwordResetExpires = Date.now() + 10 * 60 * 1000; // 10 minutes
+  return resetToken;
+};
+
+// ---- Guide application flow ----
+userSchema.methods.updateGuideProfile = function (data) {
+  GUIDE_PROFILE_FIELDS.forEach((key) => {
+    if (data[key] !== undefined) this.set(`guideProfile.${key}`, data[key]);
+  });
+  return this.save({ validateModifiedOnly: true });
+};
+
+userSchema.methods.submitGuideApplication = function (data) {
+  GUIDE_PROFILE_FIELDS.forEach((key) => {
+    if (data[key] !== undefined) this.set(`guideProfile.${key}`, data[key]);
+  });
+  this.guideProfile.status = "pending";
+  return this.save({ validateModifiedOnly: true });
+};
+
+userSchema.methods.approveGuide = function () {
+  this.role = "guide";
+  this.guideProfile.status = "approved";
+  return this.save({ validateModifiedOnly: true });
+};
+
+userSchema.methods.rejectGuide = function () {
+  this.guideProfile.status = "rejected";
+  return this.save({ validateModifiedOnly: true });
+};
+
+//    STATICS   
+userSchema.statics.pendingGuides = function () {
+  return this.find({ "guideProfile.status": "pending" }).sort("updatedAt");
+};
+
+module.exports = mongoose.model("User", userSchema);
+
+
+===== routes\bookingRoutes.js =====
+const express = require("express");
+const bookingController = require("../controllers/bookingController");
+const authController = require("../controllers/authController");
+
+// mergeParams lets it read :tourId from /tours/:tourId/bookings
+const router = express.Router({ mergeParams: true });
+
+// ---------- Public ----------
+router.get("/availability", bookingController.getAvailability);
+router.get("/payment-result", bookingController.paymentResult);
+
+// ---------- Logged in ----------
+router.use(authController.protect);
+
+router.post("/", bookingController.createBooking);
+router.get("/my", bookingController.getMyBookings);
+router.get(
+  "/assigned",
+  authController.restrictTo("guide", "admin"),
+  bookingController.getAssignedBookings,
+);
+router.patch("/:id/cancel", bookingController.cancelBooking);
+
+// ---------- Admin only ----------
+router.use(authController.restrictTo("admin"));
+router.get("/", bookingController.getAllBookings);
+router.get("/:id", bookingController.getBooking);
+
+module.exports = router;
+
+
+===== routes\cityRoutes.js =====
+const express = require("express");
+const cityController = require("../controllers/cityController");
+const authController = require("./../controllers/authController");
+
+const router = express.Router();
+
+//  Public
+router.get("/", cityController.getAllCities);
+router.get("/:id", cityController.getCity);
+
+//  Admin only
+router.use(authController.protect, authController.restrictTo("admin"));
+
+router.post("/", cityController.createCity);
+
+router.patch(
+  "/:id/image",
+  cityController.uploadCityImage,
+  cityController.resizeCityImage,
+  cityController.updateCity,
+);
+
+router
+  .route("/:id")
+  .patch(cityController.updateCity)
+  .delete(cityController.preventDeleteIfHasTours, cityController.deleteCity);
+
+module.exports = router;
+
+
+===== routes\reviewRoutes.js =====
+const express = require("express");
+const reviewController = require("../controllers/reviewController");
+const authController = require("../controllers/authController");
+
+const router = express.Router({ mergeParams: true });
+
+// public: GET /tours/:tourId/reviews and GET /reviews
+router.get("/", reviewController.getAllReviews);
+router.get("/:id", reviewController.getReview);
+
+router.use(authController.protect);
+
+router.post(
+  "/",
+  reviewController.setTourUserIds,
+  reviewController.createReview,
+);
+
+router
+  .route("/:id")
+  .patch(
+    reviewController.checkReviewOwner,
+    reviewController.filterReviewBody,
+    reviewController.updateReview,
+  )
+  .delete(reviewController.checkReviewOwner, reviewController.deleteReview);
+
+module.exports = router;
+
+
+===== routes\tourRoutes.js =====
+const express = require("express");
+const tourController = require("../controllers/tourController");
+const authController = require("./../controllers/authController");
+const reviewRouter = require("./reviewRoutes");
+const bookingRouter = require("./bookingRoutes");
+const router = express.Router();
+router.use("/:tourId/bookings", bookingRouter);
+
+const guideOrAdmin = [
+  authController.protect,
+  authController.restrictTo("guide", "admin"),
+];
+
+//  Nested: /tours/:tourId/reviews 
+router.use("/:tourId/reviews", reviewRouter);
+
+//  Public 
+router.get("/", tourController.getAllTours);
+
+router.get(
+  "/tours-within/:distance/center/:latlng/unit/:unit",
+  tourController.getToursWithin,
+);
+router.get("/distances/:latlng/unit/:unit", tourController.getDistances);
+
+//  Guide / admin (fixed paths first) 
+router.get("/my-tours", guideOrAdmin, tourController.getMyTours);
+router.get("/my-tours/:id", guideOrAdmin, tourController.getMyTour);
+router.get("/tour-stats", guideOrAdmin, tourController.getTourStats);
+router.get("/monthly-plan/:year", guideOrAdmin, tourController.getMonthlyPlan);
+
+router.post(
+  "/",
+  guideOrAdmin,
+  tourController.filterTourBody,
+  tourController.setTourGuide,
+  tourController.createTour,
+);
+
+// Images are uploaded separately from the JSON data
+router.patch(
+  "/:id/images",
+  guideOrAdmin,
+  tourController.restrictToOwner,
+  tourController.uploadTourImages,
+  tourController.resizeTourImages,
+  tourController.updateTour,
+);
+
+//  Single tour (keep last)
+router
+  .route("/:id")
+  .get(tourController.getTour)
+  .patch(
+    guideOrAdmin,
+    tourController.restrictToOwner,
+    tourController.filterTourBody,
+    tourController.updateTour,
+  )
+  .delete(
+    guideOrAdmin,
+    tourController.restrictToOwner,
+    tourController.deleteTour,
+  );
+
+module.exports = router;
+
+
+===== routes\userRoutes.js =====
+const express = require("express");
+const authController = require("../controllers/authController");
+const userController = require("../controllers/userController");
+const reviewController = require("../controllers/reviewController");
+const bookingController = require("../controllers/bookingController");
+const router = express.Router();
+
+// ---------- Public ----------
+router.post("/signup", authController.signup);
+router.post("/login", authController.login);
+router.post("/forgotPassword", authController.forgotPassword);
+router.patch("/resetPassword/:token", authController.resetPassword);
+
+// ---------- Everything below needs a logged-in user ----------
+router.use(authController.protect);
+router.get("/me/bookings", bookingController.getMyBookings);
+router.patch("/updateMyPassword", authController.updatePassword);
+router.get("/me", userController.getMe, userController.getUser);
+router.patch(
+  "/updateMe",
+  userController.uploadUserPhoto,
+  userController.resizeUserPhoto,
+  userController.updateMe,
+);
+router.get("/me/reviews", reviewController.getMyReviews);
+router.delete("/deleteMe", userController.deleteMe);
+
+// guide application
+router.post("/me/guide-application", userController.applyAsGuide);
+router.patch(
+  "/me/guide-profile",
+  authController.restrictTo("guide"),
+  userController.updateGuideProfile,
+);
+
+// ---------- Admin only ----------
+router.use(authController.restrictTo("admin"));
+
+router.get("/guide-applications", userController.getGuideApplications);
+router.patch("/guide-applications/:id", userController.reviewGuideApplication);
+
+router.get("/", userController.getAllUsers);
+
+router
+  .route("/:id")
+  .get(userController.getUser)
+  .patch(userController.filterAdminUpdate, userController.updateUser)
+  .delete(userController.deleteUser);
+
+module.exports = router;
+
+
+===== utils\apiFeatures.js =====
+class APIFeatures {
+  constructor(query, queryString) {
+    this.query = query;
+    this.queryString = queryString;
+  }
+  filter() {
+    const filter = {};
+    const excluded = ["page", "sort", "limit", "fields"];
+    const operators = ["gte", "gt", "lte", "lt"];
+
+    for (const [key, value] of Object.entries(this.queryString)) {
+      if (excluded.includes(key) || key.startsWith("$")) continue;
+
+      if (typeof value === "string") {
+        filter[key] = value; // ?rating=5
+      } else if (value && typeof value === "object" && !Array.isArray(value)) {
+        // ?rating[gte]=4  ->  { rating: { $gte: "4" } }
+        const ops = {};
+        for (const [op, v] of Object.entries(value)) {
+          if (operators.includes(op) && typeof v === "string")
+            ops[`$${op}`] = v;
+        }
+        if (Object.keys(ops).length) filter[key] = ops;
+      }
+    }
+
+    this.query = this.query.find(filter);
+    return this;
+  }
+  //Sorting
+  sort() {
+    if (typeof this.queryString.sort === "string") {
+      const sortBy = this.queryString.sort
+        .split(",")
+        .filter((f) => !f.includes("password"))
+        .join(" ");
+      this.query = this.query.sort(sortBy || "-createdAt");
+    } else {
+      this.query = this.query.sort("-createdAt");
+    }
+    return this;
+  }
+
+  limitFields() {
+    if (typeof this.queryString.fields === "string") {
+      const fields = this.queryString.fields
+        .split(",")
+        .filter((f) => !f.startsWith("+") && !f.includes("password"))
+        .join(" ");
+      this.query = this.query.select(fields || "-__v");
+    } else {
+      this.query = this.query.select("-__v");
+    }
+    return this;
+  }
+
+  paginate() {
+    const page = Math.max(Number(this.queryString.page) || 1, 1);
+    const limit = Math.min(
+      Math.max(Number(this.queryString.limit) || 20, 1),
+      50,
+    );
+    const skip = (page - 1) * limit;
+    this.query = this.query.skip(skip).limit(limit);
+    return this;
+  }
+}
+module.exports = APIFeatures;
+
+
+===== utils\appError.js =====
+class AppError extends Error {
+  constructor(message, statusCode) {
+    super(message);
+    this.statusCode = statusCode;
+    this.status = `${statusCode}`.startsWith("4") ? "fail" : "error";
+    this.isOperational = true;
+
+    Error.captureStackTrace(this, this.constructor);
+  }
+}
+
+module.exports = AppError;
+
+
+===== utils\catchAsync.js =====
+module.exports = (fn) => {
+  return (req, res, next) => {
+    fn(req, res, next).catch(next);
+  };
+};
+
+
+===== utils\email.js =====
+const nodemailer = require("nodemailer");
+const { convert } = require("html-to-text");
+
+const APP_NAME = "Jawla";
+
+const escapeHtml = (str) =>
+  String(str).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+
+module.exports = class Email {
+  constructor(user, url) {
+    this.to = user.email;
+    this.firstName = escapeHtml(user.name.split(" ")[0]);
+    this.url = url;
+    this.from = `${APP_NAME} <${process.env.BREVO_EMAIL_FROM}>`;
+  }
+
+  newTransport() {
+    return nodemailer.createTransport({
+      host: process.env.BREVO_EMAIL_HOST,
+      port: Number(process.env.BREVO_EMAIL_PORT),
+      auth: {
+        user: process.env.BREVO_EMAIL_USERNAME,
+        pass: process.env.BREVO_EMAIL_PASSWORD,
+      },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
+    });
+  }
+
+  buildHTML(subject, bodyText, buttonText) {
+    return `
+      <div style="font-family: sans-serif; max-width: 500px; margin: auto;">
+        <h2>${subject}</h2>
+        <p>Hi ${this.firstName},</p>
+        <p>${bodyText}</p>
+        <a href="${this.url}" style="display:inline-block; padding:10px 20px; background:#333; color:#fff; text-decoration:none;">
+          ${buttonText}
+        </a>
+        <p>If you didn't request this, you can ignore this email.</p>
+      </div>
+    `;
+  }
+
+  async send(subject, bodyText, buttonText = "Click here") {
+    const html = this.buildHTML(subject, bodyText, buttonText);
+    await this.newTransport().sendMail({
+      from: this.from,
+      to: this.to,
+      subject,
+      html,
+      text: convert(html),
+    });
+  }
+
+  async sendWelcome() {
+    await this.send(
+      `Welcome to ${APP_NAME}!`,
+      "Thanks for joining. Start exploring tours across Syria.",
+      "Get started",
+    );
+  }
+
+  async sendPasswordReset() {
+    await this.send(
+      "Your password reset link (valid for 10 minutes)",
+      "Forgot your password? Click the button below to reset it.",
+      "Reset password",
+    );
+  }
+};
+
+
+===== app.js =====
+const path = require("path");
+const express = require("express");
+const morgan = require("morgan");
+const rateLimit = require("express-rate-limit");
+const helmet = require("helmet");
+const cors = require("cors");
+
+const AppError = require("./utils/appError");
+const globalErrorHandler = require("./controllers/errorController");
+const tourRouter = require("./routes/tourRoutes");
+const cityRouter = require("./routes/cityRoutes");
+const userRouter = require("./routes/userRoutes");
+const reviewRouter = require("./routes/reviewRoutes");
+const bookingController = require("./controllers/bookingController");
+const bookingRouter = require("./routes/bookingRoutes");
+const app = express();
+
+// Render sits behind a proxy: lets the rate limiter see the real client IP
+app.set("trust proxy", 1);
+
+//   1) GLOBAL MIDDLEWARES
+app.use(helmet());
+app.use(cors()); // also answers preflight (OPTIONS) requests
+app.post(
+  "/api/v1/bookings/webhook-checkout",
+  express.raw({ type: "application/json" }),
+  bookingController.webhookCheckout,
+);
+
+if (process.env.NODE_ENV === "development") {
+  app.use(morgan("dev"));
+}
+
+// General limit for the whole API
+app.use(
+  "/api",
+  rateLimit({
+    limit: 1000,
+    windowMs: 60 * 60 * 1000, // 1 hour
+    message: {
+      status: "fail",
+      message: "Too many requests from this IP, please try again later.",
+    },
+  }),
+);
+
+// Stricter limit for anything password-related
+const authLimiter = rateLimit({
+  limit: 20,
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  message: {
+    status: "fail",
+    message: "Too many attempts, please try again in 15 minutes.",
+  },
+});
+app.use("/api/v1/users/login", authLimiter);
+app.use("/api/v1/users/signup", authLimiter);
+app.use("/api/v1/users/forgotPassword", authLimiter);
+
+app.use(express.json({ limit: "50kb" }));
+
+// Serves uploaded images: /img/tours/..., /img/users/..., /img/cities/...
+app.use(express.static(path.join(__dirname, "public")));
+
+//   2) ROUTES
+app.get("/api/v1/health", (req, res) => {
+  res.json({ status: "ok" });
+});
+
+app.use("/api/v1/tours", tourRouter);
+app.use("/api/v1/cities", cityRouter);
+app.use("/api/v1/users", userRouter);
+app.use("/api/v1/reviews", reviewRouter);
+app.use("/api/v1/bookings", bookingRouter);
+// Any route that didn't match above
+app.use((req, res, next) => {
+  next(new AppError(`Can't find ${req.originalUrl} on this server!`, 404));
+});
+
+//   3) ERROR HANDLING
+app.use(globalErrorHandler);
+
+module.exports = app;
+
+
+===== package.json =====
+{
+  "name": "jawla",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "start": "nodemon server.js",
+    "dev": "nodemon server.js",
+    "import": "node dev-data/data/import-dev-data.js --import",
+    "delete": "node dev-data/data/import-dev-data.js --delete"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.8",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.3",
+    "helmet": "^8.3.0",
+    "html-to-text": "^10.0.1",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.11.2",
+    "morgan": "^1.12.1",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.3.1",
+    "sharp": "^0.35.5",
+    "slugify": "^1.6.9",
+    "stripe": "^23.3.0",
+    "validator": "^13.15.35"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}
+
+
+===== server.js =====
+const dns = require("node:dns");
+dns.setServers(["8.8.8.8", "8.8.4.4", "1.1.1.1"]);
+dns.setDefaultResultOrder("ipv4first");
+
+const mongoose = require("mongoose");
+const dotenv = require("dotenv");
+dotenv.config({ path: "./config.env" });
+const app = require("./app");
+
+
+const DB = process.env.DATABASE.replace(
+  "<PASSWORD>",
+  process.env.DATABASE_PASSWORD,
+);
+
+mongoose
+  .connect(DB)
+  .then(() => console.log("DB connection successful"))
+  .catch((err) => console.log("DB connection failed:", err.message));
+
+const port = process.env.PORT || 3000;
+app.listen(port, () => {
+  console.log(`App running on port ${port}...`);
+});
+
+

@@ -1,0 +1,74 @@
+[
+  {
+    "_id": "5c8a1d5b0190b214360dc101",
+    "name": { "en": "Damascus", "ar": "دمشق" },
+    "coverImage": "default-city.jpg",
+    "description": {
+      "en": "The capital, one of the oldest continuously inhabited cities in the world.",
+      "ar": "العاصمة، وإحدى أقدم المدن المأهولة باستمرار في العالم."
+    }
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc102",
+    "name": { "en": "Aleppo", "ar": "حلب" },
+    "coverImage": "default-city.jpg",
+    "description": {
+      "en": "A great trading city known for its citadel, souks, and food.",
+      "ar": "مدينة تجارية عريقة تشتهر بقلعتها وأسواقها ومطبخها."
+    }
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc103",
+    "name": { "en": "Palmyra", "ar": "تدمر" },
+    "coverImage": "default-city.jpg",
+    "description": {
+      "en": "An ancient oasis city in the Syrian desert with Roman-era ruins.",
+      "ar": "مدينة واحة قديمة في البادية السورية تضم آثاراً من العصر الروماني."
+    }
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc104",
+    "name": { "en": "Homs", "ar": "حمص" },
+    "coverImage": "default-city.jpg",
+    "description": {
+      "en": "A central city and the gateway to Krak des Chevaliers.",
+      "ar": "مدينة في وسط سوريا وبوابة الوصول إلى قلعة الحصن."
+    }
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc105",
+    "name": { "en": "Hama", "ar": "حماة" },
+    "coverImage": "default-city.jpg",
+    "description": {
+      "en": "The city of the Orontes and its famous wooden water wheels.",
+      "ar": "مدينة نهر العاصي ونواعيرها الخشبية الشهيرة."
+    }
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc106",
+    "name": { "en": "Latakia", "ar": "اللاذقية" },
+    "coverImage": "default-city.jpg",
+    "description": {
+      "en": "The main Mediterranean port city, close to beaches and ancient Ugarit.",
+      "ar": "مدينة المتوسط الرئيسية، قريبة من الشواطئ ومن أوغاريت القديمة."
+    }
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc107",
+    "name": { "en": "Tartus", "ar": "طرطوس" },
+    "coverImage": "default-city.jpg",
+    "description": {
+      "en": "A coastal city with an old town and boat trips to Arwad island.",
+      "ar": "مدينة ساحلية فيها مدينة قديمة ورحلات بحرية إلى جزيرة أرواد."
+    }
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc108",
+    "name": { "en": "Bosra", "ar": "بصرى" },
+    "coverImage": "default-city.jpg",
+    "description": {
+      "en": "A town of black basalt with a remarkably intact Roman theatre.",
+      "ar": "بلدة من الحجر البازلتي الأسود فيها مسرح روماني سليم إلى حد كبير."
+    }
+  }
+]

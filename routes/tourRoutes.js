@@ -1,0 +1,69 @@
+const express = require("express");
+const tourController = require("../controllers/tourController");
+const authController = require("./../controllers/authController");
+const reviewRouter = require("./reviewRoutes");
+const bookingRouter = require("./bookingRoutes");
+const wishlistRouter = require("./wishlistRoutes");
+const router = express.Router();
+router.use("/:tourId/bookings", bookingRouter);
+
+const guideOrAdmin = [
+  authController.protect,
+  authController.restrictTo("guide", "admin"),
+];
+
+router.use("/:tourId/wishlist", wishlistRouter);
+
+//  Nested: /tours/:tourId/reviews 
+router.use("/:tourId/reviews", reviewRouter);
+
+//  Public 
+router.get("/", tourController.getAllTours);
+
+router.get(
+  "/tours-within/:distance/center/:latlng/unit/:unit",
+  tourController.getToursWithin,
+);
+router.get("/distances/:latlng/unit/:unit", tourController.getDistances);
+
+//  Guide / admin (fixed paths first) 
+router.get("/my-tours", guideOrAdmin, tourController.getMyTours);
+router.get("/my-tours/:id", guideOrAdmin, tourController.getMyTour);
+router.get("/tour-stats", guideOrAdmin, tourController.getTourStats);
+router.get("/monthly-plan/:year", guideOrAdmin, tourController.getMonthlyPlan);
+
+router.post(
+  "/",
+  guideOrAdmin,
+  tourController.filterTourBody,
+  tourController.setTourGuide,
+  tourController.createTour,
+);
+
+// Images are uploaded separately from the JSON data
+router.patch(
+  "/:id/images",
+  guideOrAdmin,
+  tourController.restrictToOwner,
+  tourController.uploadTourImages,
+  tourController.resizeTourImages,
+  tourController.updateTour,
+);
+
+//  Single tour (keep last)
+router
+  .route("/:id")
+  .get(tourController.getTour)
+  .patch(
+    guideOrAdmin,
+    tourController.restrictToOwner,
+    tourController.filterTourBody,
+    tourController.updateTour,
+  )
+  .delete(
+    guideOrAdmin,
+    tourController.restrictToOwner,
+    tourController.deleteTour,
+  );
+
+module.exports = router;

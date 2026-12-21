@@ -1,0 +1,62 @@
+[
+  {
+    "_id": "5c8a1d5b0190b214360dc301",
+    "tour": "5c8a1d5b0190b214360dc201",
+    "user": "5c8a1d5b0190b214360dc006",
+    "startDate": "2026-10-18T06:00:00.000Z",
+    "participants": 2,
+    "unitPrice": 25,
+    "totalPrice": 50,
+    "paymentMethod": "card",
+    "paid": true,
+    "status": "confirmed"
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc302",
+    "tour": "5c8a1d5b0190b214360dc214",
+    "user": "5c8a1d5b0190b214360dc006",
+    "startDate": "2026-10-25T14:00:00.000Z",
+    "participants": 1,
+    "unitPrice": 35,
+    "totalPrice": 35,
+    "paymentMethod": "cash",
+    "paid": false,
+    "status": "confirmed"
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc303",
+    "tour": "5c8a1d5b0190b214360dc201",
+    "user": "5c8a1d5b0190b214360dc007",
+    "startDate": "2026-10-18T06:00:00.000Z",
+    "participants": 1,
+    "unitPrice": 25,
+    "totalPrice": 25,
+    "paymentMethod": "cash",
+    "paid": false,
+    "status": "confirmed"
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc304",
+    "tour": "5c8a1d5b0190b214360dc205",
+    "user": "5c8a1d5b0190b214360dc007",
+    "startDate": "2026-10-11T06:00:00.000Z",
+    "participants": 2,
+    "unitPrice": 40,
+    "totalPrice": 80,
+    "paymentMethod": "card",
+    "paid": true,
+    "status": "confirmed"
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc305",
+    "tour": "5c8a1d5b0190b214360dc206",
+    "user": "5c8a1d5b0190b214360dc006",
+    "startDate": "2027-03-13T12:00:00.000Z",
+    "participants": 2,
+    "unitPrice": 50,
+    "totalPrice": 100,
+    "paymentMethod": "cash",
+    "paid": false,
+    "status": "confirmed"
+  }
+]

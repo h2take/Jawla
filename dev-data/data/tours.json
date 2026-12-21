@@ -1,0 +1,494 @@
+[
+  {
+    "_id": "5c8a1d5b0190b214360dc201",
+    "name": { "en": "Damascus Old City Walk", "ar": "جولة في دمشق القديمة" },
+    "summary": {
+      "en": "Wander the alleys of one of the world's oldest inhabited cities.",
+      "ar": "تجوّل في أزقة إحدى أقدم المدن المأهولة في العالم."
+    },
+    "description": {
+      "en": "Walk through Bab Touma and the Straight Street, stopping at courtyard houses, small churches, and old khans.",
+      "ar": "امشِ عبر باب توما والشارع المستقيم مع وقفات عند البيوت الدمشقية والكنائس الصغيرة والخانات القديمة."
+    },
+    "city": "5c8a1d5b0190b214360dc101",
+    "guides": ["5c8a1d5b0190b214360dc002"],
+    "category": "historical",
+    "duration": 3,
+    "maxGroupSize": 12,
+    "price": 25,
+    "highlights": [
+      {
+        "en": "Straight Street and Bab Touma",
+        "ar": "الشارع المستقيم وباب توما"
+      },
+      {
+        "en": "Traditional Damascene courtyard houses",
+        "ar": "البيوت الدمشقية التقليدية"
+      },
+      {
+        "en": "Old khans and artisan workshops",
+        "ar": "الخانات القديمة وورش الحرفيين"
+      }
+    ],
+    "meetingPoint": {
+      "coordinates": [36.3166, 33.5128],
+      "address": "Bab Touma Square"
+    },
+    "startDates": [
+      "2027-01-10T06:00:00.000Z",
+      "2027-02-07T06:00:00.000Z",
+      "2027-03-14T06:00:00.000Z"
+    ],
+    "bookingsCount": 120,
+    "ratingsAverage": 4.8,
+    "ratingsQuantity": 64
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc202",
+    "name": {
+      "en": "Umayyad Mosque & Souk Al-Hamidiyah",
+      "ar": "الجامع الأموي وسوق الحميدية"
+    },
+    "summary": {
+      "en": "Visit the Umayyad Mosque and browse the covered Souk Al-Hamidiyah.",
+      "ar": "زر الجامع الأموي وتسوّق في سوق الحميدية المسقوف."
+    },
+    "description": {
+      "en": "A relaxed visit to the great mosque (modest dress required) followed by the long covered market and a traditional ice cream stop.",
+      "ar": "زيارة هادئة للجامع الكبير (يُرجى الالتزام باللباس المحتشم) ثم جولة في السوق المسقوف الطويل واستراحة لتذوق البوظة التقليدية."
+    },
+    "city": "5c8a1d5b0190b214360dc101",
+    "guides": ["5c8a1d5b0190b214360dc002"],
+    "category": "religious",
+    "duration": 2,
+    "maxGroupSize": 15,
+    "price": 20,
+    "highlights": [
+      { "en": "Umayyad Mosque courtyard", "ar": "باحة الجامع الأموي" },
+      { "en": "Souk Al-Hamidiyah", "ar": "سوق الحميدية" },
+      {
+        "en": "Traditional ice cream stop",
+        "ar": "استراحة لتذوق البوظة الدمشقية"
+      }
+    ],
+    "meetingPoint": {
+      "coordinates": [36.3066, 33.5115],
+      "address": "Umayyad Mosque, main entrance"
+    },
+    "startDates": ["2027-01-17T07:00:00.000Z", "2027-02-14T07:00:00.000Z"],
+    "bookingsCount": 95,
+    "ratingsAverage": 4.7,
+    "ratingsQuantity": 41
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc203",
+    "name": { "en": "Maaloula Day Trip", "ar": "رحلة يوم إلى معلولا" },
+    "summary": {
+      "en": "A day trip to the mountain village where Aramaic is still spoken.",
+      "ar": "رحلة يوم إلى القرية الجبلية التي ما زالت الآرامية تُنطق فيها."
+    },
+    "description": {
+      "en": "Travel north of Damascus to the cliffside village, visit its monasteries, and hear the Aramaic language spoken by locals.",
+      "ar": "سافر شمال دمشق إلى القرية المتدلية على الجرف، وزر أديرتها واستمع إلى اللغة الآرامية على ألسنة أهلها."
+    },
+    "city": "5c8a1d5b0190b214360dc101",
+    "guides": ["5c8a1d5b0190b214360dc002"],
+    "category": "cultural",
+    "duration": 6,
+    "maxGroupSize": 10,
+    "price": 45,
+    "priceDiscount": 5,
+    "highlights": [
+      {
+        "en": "Mar Sarkis and Mar Taqla monasteries",
+        "ar": "ديرا مار سركيس ومار تقلا"
+      },
+      { "en": "Mountain and valley views", "ar": "إطلالات جبلية ووديان" },
+      { "en": "Hearing Aramaic spoken", "ar": "الاستماع إلى اللغة الآرامية" }
+    ],
+    "included": [
+      { "en": "Transport from Damascus", "ar": "النقل من دمشق" },
+      { "en": "Licensed local guide", "ar": "مرشد محلي مرخّص" },
+      { "en": "Bottled water", "ar": "مياه معبأة" }
+    ],
+    "meetingPoint": {
+      "coordinates": [36.2977, 33.5138],
+      "address": "Marjeh Square, Damascus"
+    },
+    "startDates": ["2027-02-21T05:00:00.000Z", "2027-03-21T05:00:00.000Z"],
+    "bookingsCount": 60,
+    "ratingsAverage": 4.6,
+    "ratingsQuantity": 22
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc204",
+    "name": { "en": "Damascus Rooftops at Night", "ar": "أسطح دمشق في الليل" },
+    "summary": {
+      "en": "Evening views over the old city from rooftop terraces.",
+      "ar": "إطلالات مسائية على المدينة القديمة من الأسطح."
+    },
+    "description": {
+      "en": "A new tour waiting for admin approval.",
+      "ar": "جولة جديدة بانتظار موافقة الإدارة."
+    },
+    "city": "5c8a1d5b0190b214360dc101",
+    "guides": ["5c8a1d5b0190b214360dc002"],
+    "category": "cultural",
+    "status": "pending",
+    "duration": 2,
+    "maxGroupSize": 8,
+    "price": 28,
+    "highlights": [{ "en": "Rooftop views", "ar": "إطلالات من الأسطح" }],
+    "meetingPoint": {
+      "coordinates": [36.3166, 33.5128],
+      "address": "Bab Touma Square"
+    },
+    "startDates": ["2027-03-06T16:00:00.000Z"]
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc205",
+    "name": {
+      "en": "Aleppo Citadel & Old Souks",
+      "ar": "قلعة حلب والأسواق القديمة"
+    },
+    "summary": {
+      "en": "Explore the great Citadel and the long covered markets of Aleppo.",
+      "ar": "استكشف القلعة الكبرى وأسواق حلب المسقوفة الطويلة."
+    },
+    "description": {
+      "en": "Climb the Citadel for city views, then walk through the old covered souks and traditional khans.",
+      "ar": "اصعد إلى القلعة للاستمتاع بإطلالة على المدينة، ثم امشِ في الأسواق القديمة المسقوفة والخانات التقليدية."
+    },
+    "city": "5c8a1d5b0190b214360dc102",
+    "guides": ["5c8a1d5b0190b214360dc003"],
+    "category": "historical",
+    "duration": 5,
+    "maxGroupSize": 12,
+    "price": 40,
+    "highlights": [
+      { "en": "Aleppo Citadel", "ar": "قلعة حلب" },
+      {
+        "en": "Covered souks of the old city",
+        "ar": "أسواق المدينة القديمة المسقوفة"
+      },
+      { "en": "Traditional khans", "ar": "الخانات التقليدية" }
+    ],
+    "meetingPoint": {
+      "coordinates": [37.1619, 36.1991],
+      "address": "Citadel entrance"
+    },
+    "startDates": [
+      "2027-01-24T06:00:00.000Z",
+      "2027-02-28T06:00:00.000Z",
+      "2027-04-04T05:00:00.000Z"
+    ],
+    "bookingsCount": 110,
+    "ratingsAverage": 4.7,
+    "ratingsQuantity": 48
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc206",
+    "name": { "en": "Palmyra Ruins at Sunset", "ar": "آثار تدمر عند الغروب" },
+    "summary": {
+      "en": "Watch the sun set over the colonnades of the desert oasis city.",
+      "ar": "شاهد الغروب فوق أعمدة مدينة الواحة الصحراوية."
+    },
+    "description": {
+      "en": "An afternoon among the ruins, finishing with sunset over the desert.",
+      "ar": "عصرية بين الآثار تنتهي بغروب الشمس فوق الصحراء."
+    },
+    "city": "5c8a1d5b0190b214360dc103",
+    "guides": ["5c8a1d5b0190b214360dc004"],
+    "category": "historical",
+    "duration": 4,
+    "maxGroupSize": 10,
+    "price": 50,
+    "highlights": [
+      { "en": "Colonnaded street", "ar": "الشارع المعمّد" },
+      { "en": "Roman theatre", "ar": "المسرح الروماني" },
+      { "en": "Sunset over the desert", "ar": "غروب الشمس فوق الصحراء" }
+    ],
+    "meetingPoint": {
+      "coordinates": [38.2684, 34.5505],
+      "address": "Palmyra visitor entrance"
+    },
+    "startDates": ["2027-03-13T12:00:00.000Z", "2027-04-10T13:00:00.000Z"],
+    "bookingsCount": 75,
+    "ratingsAverage": 4.9,
+    "ratingsQuantity": 52
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc207",
+    "name": { "en": "Draft Desert Tour", "ar": "جولة صحراوية (مسودة)" },
+    "summary": {
+      "en": "A draft tour that was rejected, for testing.",
+      "ar": "جولة مسودة تم رفضها لأغراض الاختبار."
+    },
+    "description": {
+      "en": "Used to test the rejected status.",
+      "ar": "تُستخدم لاختبار حالة الرفض."
+    },
+    "city": "5c8a1d5b0190b214360dc103",
+    "guides": ["5c8a1d5b0190b214360dc004"],
+    "category": "adventure",
+    "status": "rejected",
+    "duration": 6,
+    "maxGroupSize": 6,
+    "price": 60,
+    "highlights": [{ "en": "Desert drive", "ar": "رحلة في البادية" }],
+    "meetingPoint": {
+      "coordinates": [38.2684, 34.5505],
+      "address": "Palmyra visitor entrance"
+    },
+    "startDates": ["2027-04-17T05:00:00.000Z"]
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc208",
+    "name": {
+      "en": "Krak des Chevaliers Day Trip",
+      "ar": "رحلة إلى قلعة الحصن"
+    },
+    "summary": {
+      "en": "Visit one of the best preserved medieval castles in the world.",
+      "ar": "زر واحدة من أفضل القلاع الوسيطة حفظاً في العالم."
+    },
+    "description": {
+      "en": "Explore the halls, chapel, and ramparts of the crusader castle, with views over the valley.",
+      "ar": "استكشف قاعات القلعة وكنيستها وأسوارها، مع إطلالة على الوادي."
+    },
+    "city": "5c8a1d5b0190b214360dc104",
+    "guides": ["5c8a1d5b0190b214360dc004"],
+    "category": "historical",
+    "duration": 5,
+    "maxGroupSize": 14,
+    "price": 38,
+    "highlights": [
+      { "en": "Great Hall and chapel", "ar": "القاعة الكبرى والكنيسة" },
+      { "en": "Ramparts and towers", "ar": "الأسوار والأبراج" },
+      { "en": "Valley views", "ar": "إطلالة على الوادي" }
+    ],
+    "meetingPoint": {
+      "coordinates": [36.2947, 34.7566],
+      "address": "Castle car park"
+    },
+    "startDates": ["2027-01-31T06:00:00.000Z", "2027-03-07T06:00:00.000Z"],
+    "bookingsCount": 92,
+    "ratingsAverage": 4.8,
+    "ratingsQuantity": 60
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc209",
+    "name": {
+      "en": "Hama Norias Evening Walk",
+      "ar": "جولة مسائية بين نواعير حماة"
+    },
+    "summary": {
+      "en": "Stroll along the Orontes to see the giant wooden water wheels.",
+      "ar": "تمشَّ على ضفاف العاصي لترى النواعير الخشبية العملاقة."
+    },
+    "description": {
+      "en": "A calm evening walk beside the river and its norias, ending with tea by the water.",
+      "ar": "مشوار مسائي هادئ بجانب النهر ونواعيره، وينتهي بشاي قرب الماء."
+    },
+    "city": "5c8a1d5b0190b214360dc105",
+    "guides": ["5c8a1d5b0190b214360dc003"],
+    "category": "cultural",
+    "duration": 2,
+    "maxGroupSize": 12,
+    "price": 15,
+    "highlights": [
+      { "en": "Al-Mohammadiyya noria", "ar": "ناعورة المحمدية" },
+      { "en": "Orontes riverside", "ar": "ضفاف نهر العاصي" },
+      { "en": "Evening tea by the river", "ar": "شاي المساء قرب النهر" }
+    ],
+    "meetingPoint": {
+      "coordinates": [36.75, 35.133],
+      "address": "Near Al-Mohammadiyya noria"
+    },
+    "startDates": ["2027-02-11T15:00:00.000Z", "2027-03-11T15:00:00.000Z"],
+    "bookingsCount": 40,
+    "ratingsAverage": 4.6,
+    "ratingsQuantity": 19
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc210",
+    "name": { "en": "Latakia Coast & Ugarit", "ar": "ساحل اللاذقية وأوغاريت" },
+    "summary": {
+      "en": "Visit ancient Ugarit, home of an early alphabet, and the coast.",
+      "ar": "زر أوغاريت القديمة مهد أحد أقدم الأبجديات والساحل المجاور."
+    },
+    "description": {
+      "en": "Start at the archaeological site of Ugarit, then continue along the Mediterranean coast.",
+      "ar": "ابدأ من موقع أوغاريت الأثري ثم تابع على طول ساحل المتوسط."
+    },
+    "city": "5c8a1d5b0190b214360dc106",
+    "guides": ["5c8a1d5b0190b214360dc003"],
+    "category": "historical",
+    "duration": 5,
+    "maxGroupSize": 12,
+    "price": 35,
+    "highlights": [
+      { "en": "Ugarit archaeological site", "ar": "موقع أوغاريت الأثري" },
+      { "en": "Mediterranean coastline", "ar": "ساحل المتوسط" },
+      { "en": "Seafood lunch option", "ar": "خيار غداء من المأكولات البحرية" }
+    ],
+    "meetingPoint": {
+      "coordinates": [35.7915, 35.5317],
+      "address": "Latakia Corniche"
+    },
+    "startDates": ["2027-02-06T06:00:00.000Z", "2027-04-03T05:00:00.000Z"],
+    "bookingsCount": 52,
+    "ratingsAverage": 4.5,
+    "ratingsQuantity": 20
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc211",
+    "name": { "en": "Latakia Sea Day", "ar": "يوم على شاطئ اللاذقية" },
+    "summary": {
+      "en": "A relaxed beach day with swimming and seafood.",
+      "ar": "يوم شاطئي مريح مع السباحة والمأكولات البحرية."
+    },
+    "description": {
+      "en": "Spend the day on the coast, with time to swim, relax, and eat fresh seafood.",
+      "ar": "اقضِ يوماً على الساحل مع وقت للسباحة والاسترخاء وتناول المأكولات البحرية الطازجة."
+    },
+    "city": "5c8a1d5b0190b214360dc106",
+    "guides": ["5c8a1d5b0190b214360dc002"],
+    "category": "beach",
+    "duration": 8,
+    "maxGroupSize": 20,
+    "price": 30,
+    "highlights": [
+      { "en": "Sandy beach and swimming", "ar": "شاطئ رملي وسباحة" },
+      { "en": "Fresh seafood", "ar": "مأكولات بحرية طازجة" },
+      { "en": "Sunset on the corniche", "ar": "غروب الشمس على الكورنيش" }
+    ],
+    "included": [
+      { "en": "Beach chair and umbrella", "ar": "كرسي ومظلة شاطئية" },
+      { "en": "Bottled water", "ar": "مياه معبأة" }
+    ],
+    "meetingPoint": {
+      "coordinates": [35.7915, 35.5317],
+      "address": "Latakia Corniche"
+    },
+    "startDates": [
+      "2027-05-01T06:00:00.000Z",
+      "2027-06-05T06:00:00.000Z",
+      "2027-07-10T06:00:00.000Z"
+    ],
+    "bookingsCount": 70,
+    "ratingsAverage": 4.3,
+    "ratingsQuantity": 30
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc212",
+    "name": {
+      "en": "Arwad Island Boat Trip",
+      "ar": "رحلة بحرية إلى جزيرة أرواد"
+    },
+    "summary": {
+      "en": "Take a boat to Arwad island and explore its old fortress and alleys.",
+      "ar": "اركب القارب إلى جزيرة أرواد واستكشف قلعتها وأزقتها."
+    },
+    "description": {
+      "en": "A short boat ride from Tartus to the island, with time to walk the old streets and eat by the harbour.",
+      "ar": "رحلة قصيرة بالقارب من طرطوس إلى الجزيرة مع وقت للتجول في شوارعها القديمة وتناول الطعام قرب الميناء."
+    },
+    "city": "5c8a1d5b0190b214360dc107",
+    "guides": ["5c8a1d5b0190b214360dc004"],
+    "category": "beach",
+    "duration": 4,
+    "maxGroupSize": 16,
+    "price": 28,
+    "highlights": [
+      { "en": "Boat crossing from Tartus", "ar": "عبور بالقارب من طرطوس" },
+      { "en": "Arwad fortress", "ar": "قلعة أرواد" },
+      { "en": "Seafood by the harbour", "ar": "مأكولات بحرية قرب الميناء" }
+    ],
+    "included": [
+      { "en": "Return boat tickets", "ar": "تذاكر القارب ذهاباً وإياباً" },
+      { "en": "Licensed local guide", "ar": "مرشد محلي مرخّص" }
+    ],
+    "meetingPoint": {
+      "coordinates": [35.8866, 34.889],
+      "address": "Tartus port, boat pier"
+    },
+    "startDates": ["2027-04-24T07:00:00.000Z", "2027-05-22T07:00:00.000Z"],
+    "bookingsCount": 83,
+    "ratingsAverage": 4.7,
+    "ratingsQuantity": 36
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc213",
+    "name": {
+      "en": "Bosra Roman Theatre Tour",
+      "ar": "جولة في مسرح بصرى الروماني"
+    },
+    "summary": {
+      "en": "Explore the black basalt town and its remarkably intact Roman theatre.",
+      "ar": "استكشف البلدة البازلتية السوداء ومسرحها الروماني السليم إلى حد كبير."
+    },
+    "description": {
+      "en": "Walk through the old town, climb the theatre and citadel, and see some of the earliest mosques and churches.",
+      "ar": "امشِ في البلدة القديمة واصعد إلى المسرح والقلعة وشاهد بعضاً من أقدم المساجد والكنائس."
+    },
+    "city": "5c8a1d5b0190b214360dc108",
+    "guides": ["5c8a1d5b0190b214360dc002"],
+    "category": "historical",
+    "duration": 4,
+    "maxGroupSize": 12,
+    "price": 30,
+    "highlights": [
+      { "en": "Roman theatre and citadel", "ar": "المسرح الروماني والقلعة" },
+      { "en": "Basalt old town", "ar": "البلدة القديمة البازلتية" },
+      { "en": "Early mosques and churches", "ar": "مساجد وكنائس مبكرة" }
+    ],
+    "meetingPoint": {
+      "coordinates": [36.4817, 32.5189],
+      "address": "Bosra Roman theatre entrance"
+    },
+    "startDates": ["2027-02-13T06:00:00.000Z", "2027-03-27T06:00:00.000Z"],
+    "bookingsCount": 66,
+    "ratingsAverage": 4.8,
+    "ratingsQuantity": 44
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc214",
+    "name": { "en": "Damascus Food Trail", "ar": "جولة الطعام في دمشق" },
+    "summary": {
+      "en": "Taste shawarma, sweets, and street snacks across the old city.",
+      "ar": "تذوّق الشاورما والحلويات ووجبات الشارع في أنحاء المدينة القديمة."
+    },
+    "description": {
+      "en": "Five tasting stops across the old city, from savoury street food to traditional sweets.",
+      "ar": "خمس محطات لتذوق الطعام في المدينة القديمة، من أطعمة الشارع المالحة إلى الحلويات التقليدية."
+    },
+    "city": "5c8a1d5b0190b214360dc101",
+    "guides": ["5c8a1d5b0190b214360dc003"],
+    "category": "food",
+    "duration": 4,
+    "maxGroupSize": 10,
+    "price": 35,
+    "highlights": [
+      { "en": "Local sweets and pastries", "ar": "الحلويات والمعجنات المحلية" },
+      { "en": "Street food tastings", "ar": "تذوّق أطعمة الشارع" },
+      { "en": "Fresh juices and coffee", "ar": "العصائر الطازجة والقهوة" }
+    ],
+    "included": [
+      { "en": "Food tastings at 5 stops", "ar": "تذوّق الطعام في 5 محطات" },
+      { "en": "Licensed local guide", "ar": "مرشد محلي مرخّص" }
+    ],
+    "meetingPoint": {
+      "coordinates": [36.3166, 33.5128],
+      "address": "Bab Touma Square"
+    },
+    "startDates": [
+      "2027-01-16T14:00:00.000Z",
+      "2027-02-20T14:00:00.000Z",
+      "2027-03-20T14:00:00.000Z"
+    ],
+    "bookingsCount": 88,
+    "ratingsAverage": 4.9,
+    "ratingsQuantity": 57
+  }
+]

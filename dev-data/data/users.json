@@ -1,0 +1,98 @@
+[
+  {
+    "_id": "5c8a1d5b0190b214360dc001",
+    "name": "Admin Jawla",
+    "email": "admin@jawla.test",
+    "role": "admin",
+    "password": "Test1234!",
+    "passwordConfirm": "Test1234!"
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc002",
+    "name": "Omar Haddad",
+    "email": "guide1@jawla.test",
+    "role": "guide",
+    "password": "Test1234!",
+    "passwordConfirm": "Test1234!",
+    "guideProfile": {
+      "bio": {
+        "en": "Born in Damascus, guiding visitors through the old city for 8 years.",
+        "ar": "وُلد في دمشق ويرافق الزوار في المدينة القديمة منذ ثماني سنوات."
+      },
+      "languages": ["Arabic", "English"],
+      "phone": "+963 000 000 001",
+      "yearsOfExperience": 8,
+      "status": "approved"
+    }
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc003",
+    "name": "Lina Sabbagh",
+    "email": "guide2@jawla.test",
+    "role": "guide",
+    "password": "Test1234!",
+    "passwordConfirm": "Test1234!",
+    "guideProfile": {
+      "bio": {
+        "en": "Food and history guide from Aleppo, fluent in English and French.",
+        "ar": "مرشدة طعام وتاريخ من حلب، تتحدث الإنجليزية والفرنسية بطلاقة."
+      },
+      "languages": ["Arabic", "English", "French"],
+      "phone": "+963 000 000 002",
+      "yearsOfExperience": 6,
+      "status": "approved"
+    }
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc004",
+    "name": "Karim Mansour",
+    "email": "guide3@jawla.test",
+    "role": "guide",
+    "password": "Test1234!",
+    "passwordConfirm": "Test1234!",
+    "guideProfile": {
+      "bio": {
+        "en": "Archaeology graduate leading castle, desert, and coast tours.",
+        "ar": "خريج آثار يقود جولات القلاع والبادية والساحل."
+      },
+      "languages": ["Arabic", "English"],
+      "phone": "+963 000 000 003",
+      "yearsOfExperience": 10,
+      "status": "approved"
+    }
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc005",
+    "name": "Rania Khoury",
+    "email": "applicant@jawla.test",
+    "role": "user",
+    "password": "Test1234!",
+    "passwordConfirm": "Test1234!",
+    "guideProfile": {
+      "bio": {
+        "en": "I would like to guide in Hama.",
+        "ar": "أرغب في العمل كمرشدة في حماة."
+      },
+      "languages": ["Arabic", "English"],
+      "phone": "+963 000 000 004",
+      "yearsOfExperience": 2,
+      "status": "pending"
+    }
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc006",
+    "name": "Sara Nasser",
+    "email": "user1@jawla.test",
+    "role": "user",
+    "password": "Test1234!",
+    "passwordConfirm": "Test1234!"
+  },
+  {
+    "_id": "5c8a1d5b0190b214360dc007",
+    "name": "Yousef Aziz",
+    "email": "user2@jawla.test",
+    "role": "user",
+    "password": "Test1234!",
+    "passwordConfirm": "Test1234!"
+  }
+]

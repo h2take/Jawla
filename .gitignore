@@ -1,0 +1,8 @@
+node_modules
+config.env
+.env
+
+# uploaded images (the default images stay in git)
+public/img/users/user-*
+public/img/tours/tour-*
+public/img/cities/city-*

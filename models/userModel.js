@@ -1,0 +1,151 @@
+const crypto = require("crypto");
+const mongoose = require("mongoose");
+const validator = require("validator");
+const bcrypt = require("bcryptjs");
+
+const GUIDE_PROFILE_FIELDS = ["bio", "languages", "phone", "yearsOfExperience"];
+// A 6-digit code has only 1,000,000 possibilities, so a plain hash could be
+// reversed in seconds. Mixing in the server secret (HMAC) prevents that.
+const hashCode = (code) =>
+  crypto
+    .createHmac("sha256", process.env.JWT_SECRET)
+    .update(code)
+    .digest("hex");
+const userSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, "Please tell us your name!"],
+      trim: true,
+    },
+    email: {
+      type: String,
+      required: [true, "Please provide your email"],
+      unique: true,
+      lowercase: true,
+      trim: true,
+      validate: [validator.isEmail, "Please provide a valid email"],
+    },
+    photo: { type: String, default: "default.jpg" },
+    role: {
+      type: String,
+      enum: ["user", "guide", "admin"],
+      default: "user",
+    },
+    password: {
+      type: String,
+      required: [true, "Please provide a password"],
+      minlength: [8, "Password must be at least 8 characters"],
+      select: false,
+    },
+    passwordConfirm: {
+      type: String,
+      required: [true, "Please confirm your password"],
+      validate: {
+        // only works on CREATE and SAVE
+        validator: function (el) {
+          return el === this.password;
+        },
+        message: "Passwords are not the same!",
+      },
+    },
+    passwordChangedAt: Date,
+    passwordResetToken: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
+    passwordResetAttempts: { type: Number, default: 0, select: false },
+    active: { type: Boolean, default: true, select: false },
+
+    guideProfile: {
+      bio: { ar: String, en: String },
+      languages: [String],
+      phone: String,
+      yearsOfExperience: { type: Number, min: 0 },
+      status: {
+        type: String,
+        enum: ["none", "pending", "approved", "rejected"],
+        default: "none",
+      },
+    },
+  },
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  },
+);
+
+//    MIDDLEWARE
+userSchema.pre("save", async function () {
+  if (!this.isModified("password")) return;
+  this.password = await bcrypt.hash(this.password, 12);
+  this.passwordConfirm = undefined; // don't store it
+});
+
+userSchema.pre("save", function () {
+  if (!this.isModified("password") || this.isNew) return;
+  this.passwordChangedAt = Date.now() - 1000; // token is issued after this
+});
+
+// hide deactivated users from every find query
+userSchema.pre(/^find/, function () {
+  this.find({ active: { $ne: false } });
+});
+
+//    INSTANCE METHODS
+userSchema.methods.correctPassword = async function (candidate, userPassword) {
+  return bcrypt.compare(candidate, userPassword);
+};
+
+userSchema.methods.changedPasswordAfter = function (JWTTimestamp) {
+  if (this.passwordChangedAt) {
+    const changedAt = parseInt(this.passwordChangedAt.getTime() / 1000, 10);
+    return JWTTimestamp < changedAt;
+  }
+  return false;
+};
+
+userSchema.methods.createPasswordResetCode = function () {
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+  this.passwordResetToken = hashCode(code); // only the hash is stored
+  this.passwordResetExpires = Date.now() + 10 * 60 * 1000; // 10 minutes
+  this.passwordResetAttempts = 0; // a new code starts with a fresh count
+  return code;
+};
+
+userSchema.methods.correctResetCode = function (code) {
+  return this.passwordResetToken === hashCode(code);
+};
+
+// ---- Guide application flow ----
+userSchema.methods.updateGuideProfile = function (data) {
+  GUIDE_PROFILE_FIELDS.forEach((key) => {
+    if (data[key] !== undefined) this.set(`guideProfile.${key}`, data[key]);
+  });
+  return this.save({ validateModifiedOnly: true });
+};
+
+userSchema.methods.submitGuideApplication = function (data) {
+  GUIDE_PROFILE_FIELDS.forEach((key) => {
+    if (data[key] !== undefined) this.set(`guideProfile.${key}`, data[key]);
+  });
+  this.guideProfile.status = "pending";
+  return this.save({ validateModifiedOnly: true });
+};
+
+userSchema.methods.approveGuide = function () {
+  this.role = "guide";
+  this.guideProfile.status = "approved";
+  return this.save({ validateModifiedOnly: true });
+};
+
+userSchema.methods.rejectGuide = function () {
+  this.guideProfile.status = "rejected";
+  return this.save({ validateModifiedOnly: true });
+};
+
+//    STATICS
+userSchema.statics.pendingGuides = function () {
+  return this.find({ "guideProfile.status": "pending" }).sort("updatedAt");
+};
+
+module.exports = mongoose.model("User", userSchema);

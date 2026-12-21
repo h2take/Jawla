@@ -1,0 +1,411 @@
+const mongoose = require("mongoose");
+const slugify = require("slugify");
+
+const bilingual = (required = false) => ({
+  ar: {
+    type: String,
+    trim: true,
+    required: required && [true, "Arabic text is required"],
+  },
+  en: {
+    type: String,
+    trim: true,
+    required: required && [true, "English text is required"],
+  },
+});
+
+const geoPoint = {
+  type: { type: String, enum: ["Point"] },
+  coordinates: [Number], // [longitude, latitude]
+  address: String,
+  description: String,
+};
+
+const tourSchema = new mongoose.Schema(
+  {
+    name: bilingual(true),
+    slug: String,
+    summary: bilingual(true),
+    description: bilingual(),
+
+    city: {
+      type: mongoose.Schema.ObjectId,
+      ref: "City",
+      required: [true, "A tour must belong to a city"],
+    },
+    category: {
+      type: String,
+      enum: [
+        "historical",
+        "nature",
+        "food",
+        "religious",
+        "adventure",
+        "beach",
+        "cultural",
+      ],
+      required: [true, "A tour must have a category"],
+    },
+    guides: [{ type: mongoose.Schema.ObjectId, ref: "User" }],
+    languages: [String],
+
+    duration: { type: Number, required: [true, "A tour must have a duration"] },
+    durationUnit: { type: String, enum: ["hours", "days"], default: "hours" },
+    maxGroupSize: {
+      type: Number,
+      required: [true, "A tour must have a group size"],
+    },
+    difficulty: { type: String, enum: ["easy", "medium", "difficult"] },
+    cancellationPolicy: {
+      type: String,
+      default: "Free cancellation up to 24h before",
+    },
+
+    price: { type: Number, required: [true, "A tour must have a price"] },
+    priceDiscount: {
+      type: Number,
+      validate: {
+        validator: function (val) {
+          // on update `this` is a query without a price: skip the check there
+          return this.price === undefined || val < this.price;
+        },
+        message: "Discount price ({VALUE}) should be below regular price",
+      },
+    },
+
+    highlights: [bilingual()],
+    included: [bilingual()],
+    notIncluded: [bilingual()],
+
+    imageCover: {
+      default: "default-tour.jpg",
+      type: String,
+      required: [true, "A tour must have a cover image"],
+    },
+    images: [{ url: String, caption: bilingual() }],
+
+    startDates: [Date],
+    meetingPoint: geoPoint,
+    locations: [{ ...geoPoint, day: Number }],
+
+    ratingsAverage: {
+      type: Number,
+      default: 0,
+      min: [0, "Rating must be above 0"],
+      max: [5, "Rating must be below 5.0"],
+      set: (val) => Math.round(val * 10) / 10,
+    },
+    ratingsQuantity: { type: Number, default: 0 },
+    bookingsCount: { type: Number, default: 0 },
+
+    status: {
+      type: String,
+      enum: ["pending", "approved", "rejected"],
+      default: "pending",
+    },
+  },
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  },
+);
+
+//   INDEXES
+tourSchema.index({ status: 1, bookingsCount: -1 });
+tourSchema.index({ city: 1, status: 1 });
+tourSchema.index({ price: 1, ratingsAverage: -1 });
+tourSchema.index({ slug: 1 });
+tourSchema.index({ meetingPoint: "2dsphere" });
+
+//  == VIRTUALS  ==
+tourSchema.virtual("reviews", {
+  ref: "Review",
+  foreignField: "tour",
+  localField: "_id",
+});
+
+tourSchema.virtual("isTopRated").get(function () {
+  return this.ratingsAverage >= 4.8 && this.ratingsQuantity >= 50;
+});
+
+tourSchema.virtual("finalPrice").get(function () {
+  return this.priceDiscount ? this.price - this.priceDiscount : this.price;
+});
+
+tourSchema.virtual("nextStartDate").get(function () {
+  const now = Date.now();
+  const upcoming = (this.startDates || [])
+    .filter((d) => d.getTime() > now)
+    .sort((a, b) => a - b);
+  return upcoming[0] || null;
+});
+
+//   QUERY HELPERS
+// Chainable pieces: Tour.find().approved().sortBy("rating").paginate(1, 10)
+const SORTS = {
+  bookings: "-bookingsCount", // default = hot tours
+  rating: "-ratingsAverage",
+  price: "price",
+  newest: "-createdAt",
+};
+
+tourSchema.query.approved = function () {
+  return this.where({ status: "approved" });
+};
+
+tourSchema.query.ownedBy = function (user) {
+  return user.role === "admin" ? this : this.where({ guides: user._id });
+};
+
+tourSchema.query.sortBy = function (key) {
+  const sort =
+    typeof key === "string" && Object.hasOwn(SORTS, key)
+      ? SORTS[key]
+      : SORTS.bookings;
+  return this.sort(sort);
+};
+
+tourSchema.query.paginate = function (page, limit) {
+  const p = Math.max(Number(page) || 1, 1);
+  const l = Math.min(Math.max(Number(limit) || 10, 1), 50);
+  return this.skip((p - 1) * l).limit(l);
+};
+
+//   STATICS
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const scopeToUser = (user) =>
+  user.role === "admin" ? {} : { guides: user._id };
+
+// Public filter used by the home page (only approved tours)
+tourSchema.statics.buildFilter = function (params = {}) {
+  const { city, category, search, minPrice, maxPrice } = params;
+  const filter = { status: "approved" };
+
+  // typeof checks stop query-injection like ?city[$ne]=x
+  if (typeof city === "string" && city) filter.city = city;
+  if (typeof category === "string" && category) filter.category = category;
+
+  if (minPrice || maxPrice) {
+    filter.price = {};
+    if (minPrice) filter.price.$gte = Number(minPrice);
+    if (maxPrice) filter.price.$lte = Number(maxPrice);
+  }
+
+  if (typeof search === "string" && search.trim()) {
+    const rx = new RegExp(escapeRegex(search.trim()), "i");
+    filter.$or = [{ "name.en": rx }, { "name.ar": rx }];
+  }
+  return filter;
+};
+
+tourSchema.statics.findPublic = function (params = {}) {
+  return this.find(this.buildFilter(params))
+    .sortBy(params.sort)
+    .paginate(params.page, params.limit);
+};
+
+tourSchema.statics.countPublic = function (params = {}) {
+  return this.countDocuments(this.buildFilter(params));
+};
+
+tourSchema.statics.statsForGuide = function (user) {
+  return this.aggregate([
+    { $match: scopeToUser(user) },
+    {
+      $group: {
+        _id: "$category",
+        numTours: { $sum: 1 },
+        numRatings: { $sum: "$ratingsQuantity" },
+        numBookings: { $sum: "$bookingsCount" },
+        avgRating: { $avg: "$ratingsAverage" },
+        avgPrice: { $avg: "$price" },
+        minPrice: { $min: "$price" },
+        maxPrice: { $max: "$price" },
+      },
+    },
+    { $sort: { numBookings: -1 } },
+  ]);
+};
+
+tourSchema.statics.overviewForGuide = async function (user) {
+  const [row] = await this.aggregate([
+    { $match: scopeToUser(user) },
+    {
+      $group: {
+        _id: null,
+        totalTours: { $sum: 1 },
+        approved: { $sum: { $cond: [{ $eq: ["$status", "approved"] }, 1, 0] } },
+        pending: { $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] } },
+        rejected: { $sum: { $cond: [{ $eq: ["$status", "rejected"] }, 1, 0] } },
+        totalReviews: { $sum: "$ratingsQuantity" },
+        ratingPoints: {
+          $sum: { $multiply: ["$ratingsAverage", "$ratingsQuantity"] },
+        },
+      },
+    },
+  ]);
+
+  if (!row) {
+    return {
+      totalTours: 0,
+      approved: 0,
+      pending: 0,
+      rejected: 0,
+      totalReviews: 0,
+      averageRating: 0,
+    };
+  }
+  const { ratingPoints, _id, ...rest } = row;
+  return {
+    ...rest,
+    // weighted by the number of reviews on each tour
+    averageRating: row.totalReviews
+      ? Math.round((ratingPoints / row.totalReviews) * 10) / 10
+      : 0,
+  };
+};
+
+const MONTHS = [
+  "",
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+tourSchema.statics.monthlyPlan = function (user, year) {
+  return this.aggregate([
+    { $match: scopeToUser(user) },
+    { $unwind: "$startDates" },
+    {
+      $match: {
+        startDates: {
+          $gte: new Date(`${year}-01-01`),
+          $lte: new Date(`${year}-12-31`),
+        },
+      },
+    },
+    { $sort: { startDates: 1 } },
+    {
+      $group: {
+        _id: { $month: "$startDates" },
+        numTours: { $sum: 1 },
+        tours: {
+          $push: {
+            id: "$_id",
+            name: "$name",
+            startDate: "$startDates",
+          },
+        },
+      },
+    },
+    {
+      $addFields: {
+        month: "$_id",
+        monthName: { $arrayElemAt: [MONTHS, "$_id"] },
+      },
+    },
+    { $project: { _id: 0 } },
+    { $sort: { month: 1 } },
+  ]);
+};
+// find tours within a radius (in radians) of a point
+tourSchema.statics.within = function (lat, lng, radius) {
+  return this.find({
+    meetingPoint: { $geoWithin: { $centerSphere: [[lng, lat], radius] } },
+  }).approved();
+};
+
+tourSchema.statics.distancesFrom = function (lat, lng, multiplier) {
+  return this.aggregate([
+    {
+      $geoNear: {
+        near: { type: "Point", coordinates: [lng, lat] },
+        distanceField: "distance",
+        distanceMultiplier: multiplier,
+        key: "meetingPoint",
+        query: { status: "approved" },
+      },
+    },
+    { $project: { distance: 1, name: 1 } },
+  ]);
+};
+
+// Call this from the booking flow when a booking succeeds
+tourSchema.statics.registerBooking = function (tourId, qty = 1) {
+  return this.findByIdAndUpdate(tourId, { $inc: { bookingsCount: qty } });
+};
+
+//    INSTANCE METHODS
+tourSchema.methods.isOwnedBy = function (user) {
+  if (user.role === "admin") return true;
+  return this.guides.some((g) => String(g._id || g) === String(user._id));
+};
+
+tourSchema.methods.isPublic = function () {
+  return this.status === "approved";
+};
+
+tourSchema.methods.hasStartDate = function (date) {
+  const time = new Date(date).getTime();
+  return (
+    !Number.isNaN(time) &&
+    time > Date.now() &&
+    this.startDates.some((d) => d.getTime() === time)
+  );
+};
+
+//   MIDDLEWARE
+// Slug from the English name (on create / save)
+tourSchema.pre("save", function () {
+  if (this.isModified("name")) {
+    this.slug = slugify(this.name.en, { lower: true });
+  }
+});
+
+// Keep the slug in sync when a tour is renamed through an update
+tourSchema.pre("findOneAndUpdate", function () {
+  const update = this.getUpdate() || {};
+  const en =
+    update.name?.en ??
+    update["name.en"] ??
+    update.$set?.name?.en ??
+    update.$set?.["name.en"];
+  if (en) this.set({ slug: slugify(en, { lower: true }) });
+
+  // geo points need type: "Point" on updates too
+  if (update.meetingPoint?.coordinates?.length) {
+    update.meetingPoint.type = "Point";
+  }
+  if (Array.isArray(update.locations)) {
+    update.locations.forEach((loc) => {
+      if (loc.coordinates?.length) loc.type = "Point";
+    });
+  }
+});
+
+// for
+tourSchema.pre("validate", function () {
+  if (this.meetingPoint?.coordinates?.length) {
+    this.meetingPoint.type = "Point";
+  } else {
+    this.meetingPoint = undefined;
+  }
+
+  if (Array.isArray(this.locations)) {
+    this.locations.forEach((loc) => {
+      if (loc.coordinates?.length) loc.type = "Point";
+    });
+  }
+});
+
+module.exports = mongoose.model("Tour", tourSchema);
