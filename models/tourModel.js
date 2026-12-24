@@ -209,6 +209,43 @@ tourSchema.statics.countPublic = function (params = {}) {
   return this.countDocuments(this.buildFilter(params));
 };
 
+// Admin filter: the public filter, but any status, plus ?status= and ?guide=
+tourSchema.statics.buildAdminFilter = function (params = {}) {
+  const filter = this.buildFilter(params);
+  delete filter.status; // the public filter forces "approved"
+
+  if (
+    typeof params.status === "string" &&
+    ["pending", "approved", "rejected"].includes(params.status)
+  ) {
+    filter.status = params.status;
+  }
+  if (typeof params.guide === "string" && params.guide) {
+    filter.guides = params.guide;
+  }
+  return filter;
+};
+
+tourSchema.statics.countsByStatus = async function () {
+  const rows = await this.aggregate([
+    { $group: { _id: "$status", count: { $sum: 1 } } },
+  ]);
+  const counts = { pending: 0, approved: 0, rejected: 0 };
+  rows.forEach((r) => {
+    counts[r._id] = r.count;
+  });
+  return counts;
+};
+
+tourSchema.statics.topTours = function (limit = 5) {
+  return this.find({ status: "approved" })
+    .sort("-bookingsCount")
+    .limit(limit)
+    .select(
+      "name slug imageCover bookingsCount ratingsAverage ratingsQuantity price",
+    );
+};
+
 tourSchema.statics.statsForGuide = function (user) {
   return this.aggregate([
     { $match: scopeToUser(user) },

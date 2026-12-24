@@ -29,6 +29,12 @@ router.get("/distances/:latlng/unit/:unit", tourController.getDistances);
 //  Guide / admin (fixed paths first) 
 router.get("/my-tours", guideOrAdmin, tourController.getMyTours);
 router.get("/my-tours/:id", guideOrAdmin, tourController.getMyTour);
+router.get(
+  "/admin",
+  authController.protect,
+  authController.restrictTo("admin"),
+  tourController.getAdminTours,
+);
 router.get("/tour-stats", guideOrAdmin, tourController.getTourStats);
 router.get("/monthly-plan/:year", guideOrAdmin, tourController.getMonthlyPlan);
 

@@ -13,6 +13,8 @@ const userRouter = require("./routes/userRoutes");
 const reviewRouter = require("./routes/reviewRoutes");
 const bookingController = require("./controllers/bookingController");
 const bookingRouter = require("./routes/bookingRoutes");
+const adminRouter = require("./routes/adminRoutes");
+
 const app = express();
 
 // Render sits behind a proxy: lets the rate limiter see the real client IP
@@ -73,6 +75,7 @@ app.use("/api/v1/cities", cityRouter);
 app.use("/api/v1/users", userRouter);
 app.use("/api/v1/reviews", reviewRouter);
 app.use("/api/v1/bookings", bookingRouter);
+app.use("/api/v1/admin", adminRouter);
 // Any route that didn't match above
 app.use((req, res, next) => {
   next(new AppError(`Can't find ${req.originalUrl} on this server!`, 404));

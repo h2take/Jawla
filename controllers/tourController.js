@@ -188,6 +188,28 @@ exports.getMyTour = catchAsync(async (req, res, next) => {
   res.status(200).json({ status: "success", data: { tour } });
 });
 
+// ADMIN: every tour in any status (?status= ?city= ?category= ?guide= ?search=)
+exports.getAdminTours = catchAsync(async (req, res, next) => {
+  const filter = Tour.buildAdminFilter(req.query);
+
+  const [tours, total] = await Promise.all([
+    Tour.find(filter)
+      .sortBy(req.query.sort || "newest")
+      .paginate(req.query.page, req.query.limit)
+      .select(`${CARD_FIELDS} status createdAt`)
+      .populate("city", "name slug")
+      .populate("guides", "name email photo"),
+    Tour.countDocuments(filter),
+  ]);
+
+  res.status(200).json({
+    status: "success",
+    results: tours.length,
+    total,
+    page: Number(req.query.page) || 1,
+    data: { tours },
+  });
+});
 
 exports.getTourStats = catchAsync(async (req, res, next) => {
   const stats = await Tour.statsForGuide(req.user);

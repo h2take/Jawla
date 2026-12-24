@@ -193,6 +193,163 @@ bookingSchema.statics.upcoming = async function (tours, limit = 5) {
     }),
   );
 };
+// numbers for the admin Overview page
+bookingSchema.statics.overview = async function () {
+  const rows = await this.aggregate([
+    {
+      $group: {
+        _id: { status: "$status", paid: "$paid" },
+        count: { $sum: 1 },
+        participants: { $sum: "$participants" },
+        revenue: { $sum: "$totalPrice" },
+      },
+    },
+  ]);
+
+  const byStatus = { pending: 0, confirmed: 0, cancelled: 0 };
+  let total = 0;
+  let collected = 0;
+  let participants = 0;
+
+  rows.forEach((r) => {
+    byStatus[r._id.status] += r.count;
+    if (r._id.status === "confirmed") {
+      total += r.revenue;
+      participants += r.participants;
+      if (r._id.paid) collected += r.revenue; // card payments
+    }
+  });
+
+  return {
+    byStatus,
+    participants,
+    // cash bookings are "onArrival": confirmed but not collected yet
+    revenue: { total, collected, onArrival: total - collected },
+  };
+};
+
+bookingSchema.statics.latest = function (limit = 5) {
+  return this.find()
+    .sort("-createdAt")
+    .limit(limit)
+    .populate({ path: "user", select: "name photo" })
+    .populate({ path: "tour", select: "name slug" })
+    .select("user tour participants totalPrice status paymentMethod createdAt");
+};
+
+// numbers for the admin Revenue page
+// basis "booked" = by the day the booking was made, "tour" = by the tour's start date
+bookingSchema.statics.revenueReport = async function (year, basis = "booked") {
+  const field = basis === "tour" ? "startDate" : "createdAt";
+  const from = new Date(Date.UTC(year, 0, 1));
+  const to = new Date(Date.UTC(year + 1, 0, 1));
+  const confirmed = { $match: { status: "confirmed" } };
+  const sums = {
+    bookings: { $sum: 1 },
+    participants: { $sum: "$participants" },
+    revenue: { $sum: "$totalPrice" },
+  };
+
+  const [report] = await this.aggregate([
+    { $match: { [field]: { $gte: from, $lt: to } } },
+    {
+      $facet: {
+        statuses: [{ $group: { _id: "$status", count: { $sum: 1 } } }],
+        monthly: [
+          confirmed,
+          { $group: { _id: { $month: `$${field}` }, ...sums } },
+        ],
+        byMethod: [confirmed, { $group: { _id: "$paymentMethod", ...sums } }],
+        byTour: [
+          confirmed,
+          { $group: { _id: "$tour", ...sums } },
+          { $sort: { revenue: -1 } },
+        ],
+      },
+    },
+  ]);
+
+  // ---- tour names, cities, categories and guides, joined here in JS ----
+  const tours = await Tour.find({ _id: { $in: report.byTour.map((r) => r._id) } })
+    .select("name category city guides")
+    .populate("city", "name")
+    .populate("guides", "name");
+  const tourInfo = new Map(tours.map((t) => [String(t._id), t]));
+
+  const cities = new Map();
+  const categories = new Map();
+  const guides = new Map();
+  const byTour = [];
+
+  const bump = (map, key, label, row) => {
+    const cur = map.get(key) || { ...label, bookings: 0, participants: 0, revenue: 0 };
+    cur.bookings += row.bookings;
+    cur.participants += row.participants;
+    cur.revenue += row.revenue;
+    map.set(key, cur);
+  };
+  const top = (map, n) =>
+    [...map.values()].sort((a, b) => b.revenue - a.revenue).slice(0, n);
+
+  report.byTour.forEach((row) => {
+    const tour = tourInfo.get(String(row._id));
+    if (!tour) return; // the tour was deleted
+    byTour.push({
+      tour: { id: tour._id, name: tour.name },
+      bookings: row.bookings,
+      participants: row.participants,
+      revenue: row.revenue,
+    });
+    if (tour.city) {
+      bump(cities, String(tour.city._id), { city: { id: tour.city._id, name: tour.city.name } }, row);
+    }
+    bump(categories, tour.category, { category: tour.category }, row);
+    // with several guides on one tour, each is credited the full amount
+    tour.guides.forEach((g) =>
+      bump(guides, String(g._id), { guide: { id: g._id, name: g.name } }, row),
+    );
+  });
+
+  // ---- 12 months, with zeros for months that have no bookings ----
+  const monthly = Array.from({ length: 12 }, (_, i) => {
+    const row = report.monthly.find((r) => r._id === i + 1);
+    return {
+      month: i + 1,
+      bookings: row ? row.bookings : 0,
+      participants: row ? row.participants : 0,
+      revenue: row ? row.revenue : 0,
+    };
+  });
+
+  // ---- totals ----
+  const count = (s) => (report.statuses.find((r) => r._id === s) || {}).count || 0;
+  const bookings = monthly.reduce((sum, m) => sum + m.bookings, 0);
+  const revenue = monthly.reduce((sum, m) => sum + m.revenue, 0);
+  const decided = count("confirmed") + count("cancelled");
+
+  return {
+    year,
+    basis,
+    totals: {
+      bookings,
+      participants: monthly.reduce((sum, m) => sum + m.participants, 0),
+      revenue,
+      averageBookingValue: bookings ? Math.round((revenue / bookings) * 100) / 100 : 0,
+      cancelled: count("cancelled"),
+      cancellationRate: decided ? Math.round((count("cancelled") / decided) * 1000) / 10 : 0, // percent
+    },
+    monthly,
+    byMethod: report.byMethod.map((r) => ({
+      paymentMethod: r._id,
+      bookings: r.bookings,
+      revenue: r.revenue,
+    })),
+    byCity: top(cities, 10),
+    byCategory: top(categories, 10),
+    byGuide: top(guides, 10),
+    byTour: byTour.slice(0, 10),
+  };
+};
 
 // called by the Stripe webhook (safe to run twice: only a pending booking changes)
 bookingSchema.statics.markPaid = async function (session) {

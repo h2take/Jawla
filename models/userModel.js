@@ -148,4 +148,24 @@ userSchema.statics.pendingGuides = function () {
   return this.find({ "guideProfile.status": "pending" }).sort("updatedAt");
 };
 
+// aggregate() skips the "hide inactive users" hook, so filter here
+userSchema.statics.countsByRole = async function () {
+  const rows = await this.aggregate([
+    { $match: { active: { $ne: false } } },
+    { $group: { _id: "$role", count: { $sum: 1 } } },
+  ]);
+  const counts = { user: 0, guide: 0, admin: 0 };
+  rows.forEach((r) => {
+    counts[r._id] = r.count;
+  });
+  return { ...counts, total: counts.user + counts.guide + counts.admin };
+};
+
+userSchema.statics.pendingGuidesCount = function () {
+  return this.countDocuments({
+    "guideProfile.status": "pending",
+    active: { $ne: false },
+  });
+};
+
 module.exports = mongoose.model("User", userSchema);
