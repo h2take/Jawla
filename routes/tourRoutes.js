@@ -35,6 +35,36 @@ router.get(
   authController.restrictTo("admin"),
   tourController.getAdminTours,
 );
+router.get(
+  "/admin/status-pending",
+  authController.protect,
+  authController.restrictTo("admin"),
+  (req, res, next) => {
+    req.query.status = "pending";
+    next();
+  },
+  tourController.getAdminTours,
+);
+router.get(
+  "/admin/status-approved",
+  authController.protect,
+  authController.restrictTo("admin"),
+  (req, res, next) => {
+    req.query.status = "approved";
+    next();
+  },
+  tourController.getAdminTours,
+);
+router.get(
+  "/admin/status-rejected",
+  authController.protect,
+  authController.restrictTo("admin"),
+  (req, res, next) => {
+    req.query.status = "rejected";
+    next();
+  },
+  tourController.getAdminTours,
+);
 router.get("/tour-stats", guideOrAdmin, tourController.getTourStats);
 router.get("/monthly-plan/:year", guideOrAdmin, tourController.getMonthlyPlan);
 
