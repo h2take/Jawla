@@ -91,6 +91,11 @@ userSchema.pre(/^find/, function () {
   this.find({ active: { $ne: false } });
 });
 
+// count queries need the same filter, or deactivated users inflate the total
+userSchema.pre("countDocuments", function () {
+  this.where({ active: { $ne: false } });
+});
+
 //    INSTANCE METHODS
 userSchema.methods.correctPassword = async function (candidate, userPassword) {
   return bcrypt.compare(candidate, userPassword);
