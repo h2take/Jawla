@@ -4,6 +4,7 @@ const catchAsync = require("../utils/catchAsync");
 const AppError = require("../utils/appError");
 const factory = require("./handlerFactory");
 const Booking = require("../models/bookingModel");
+const APIFeatures = require("../utils/apiFeatures");
 // ---------- before create: POST /tours/:tourId/reviews ----------
 exports.setTourUserIds = catchAsync(async (req, res, next) => {
   const tour = await Tour.findById(req.params.tourId);
@@ -67,9 +68,66 @@ exports.getMyReviews = catchAsync(async (req, res, next) => {
     .json({ status: "success", results: reviews.length, data: { reviews } });
 });
 
+exports.getAllReviews = catchAsync(async (req, res, next) => {
+  const filter = { status: { $ne: "hidden" } };
+  if (req.params.tourId) filter.tour = req.params.tourId;
+
+  const query = { ...req.query };
+  delete query.status; // nobody can ask the public API for hidden reviews
+
+  const features = new APIFeatures(Review.find(filter), query).filter();
+  const total = await Review.countDocuments(features.query.getFilter());
+  features.sort().limitFields().paginate();
+  const reviews = await features.query;
+
+  res.status(200).json({
+    status: "success",
+    results: reviews.length,
+    total,
+    page: Number(req.query.page) || 1,
+    data: { reviews },
+  });
+});
+
+exports.getReview = catchAsync(async (req, res, next) => {
+  const review = await Review.findOne({
+    _id: req.params.id,
+    status: { $ne: "hidden" },
+  });
+  if (!review) return next(new AppError("No review found with that ID", 404));
+  res.status(200).json({ status: "success", data: { review } });
+});
+
+// ---------- ADMIN ----------
+// GET /admin/reviews?search=&status=published|hidden&rating=&tour=&sort=&order=&page=
+exports.getAdminReviews = catchAsync(async (req, res, next) => {
+  const { reviews, total } = await Review.adminList(req.query);
+  res.status(200).json({
+    status: "success",
+    results: reviews.length,
+    total,
+    page: Number(req.query.page) || 1,
+    data: { reviews },
+  });
+});
+
+// PATCH /admin/reviews/:id/status   body: { "status": "hidden" | "published" }
+exports.setReviewStatus = catchAsync(async (req, res, next) => {
+  const { status } = req.body;
+  if (!["published", "hidden"].includes(status)) {
+    return next(new AppError('status must be "published" or "hidden"', 400));
+  }
+  // findByIdAndUpdate triggers your existing hook, which recalculates the tour's rating
+  const review = await Review.findByIdAndUpdate(
+    req.params.id,
+    { status },
+    { new: true, runValidators: true },
+  );
+  if (!review) return next(new AppError("No review found with that ID", 404));
+  res.status(200).json({ status: "success", data: { review } });
+});
+
 // ---------- factory handlers ----------
-exports.getAllReviews = factory.getAll(Review, "reviews");
-exports.getReview = factory.getOne(Review, "review");
 exports.createReview = factory.createOne(Review, "review");
 exports.updateReview = factory.updateOne(Review, "review");
 exports.deleteReview = factory.deleteOne(Review);

@@ -147,6 +147,7 @@ tourSchema.virtual("reviews", {
   ref: "Review",
   foreignField: "tour",
   localField: "_id",
+  match: { status: { $ne: "hidden" } },
 });
 
 tourSchema.virtual("isTopRated").get(function () {
