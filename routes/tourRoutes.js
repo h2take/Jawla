@@ -88,6 +88,14 @@ router.post(
   tourController.checkGuideTourSchedule,
   tourController.createTour,
 );
+router.post(
+  "/",
+  guideOrAdmin,
+  tourController.resolveCategory,
+  tourController.filterTourBody,
+  tourController.setTourGuide,
+  tourController.createTour,
+);
 
 router.post(
   "/:id/invitations",
@@ -119,6 +127,7 @@ router
   .patch(
     guideOrAdmin,
     tourController.restrictToOwner,
+    tourController.resolveCategory,
     tourController.filterTourBody,
     tourController.updateTour,
   )

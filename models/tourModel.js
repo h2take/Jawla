@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 const slugify = require("slugify");
-
+const Category = require("./categoryModel");
 const bilingual = (required = false) => ({
   ar: {
     type: String,
@@ -35,16 +35,11 @@ const tourSchema = new mongoose.Schema(
     },
     category: {
       type: String,
-      enum: [
-        "historical",
-        "nature",
-        "food",
-        "religious",
-        "adventure",
-        "beach",
-        "cultural",
-      ],
       required: [true, "A tour must have a category"],
+      validate: {
+        validator: async (val) => !!(await Category.exists({ slug: val })),
+        message: "Unknown category: {VALUE}",
+      },
     },
     guides: [{ type: mongoose.Schema.ObjectId, ref: "User" }],
     guideInvitations: {

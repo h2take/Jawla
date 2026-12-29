@@ -6,7 +6,7 @@ const User = require("./../models/userModel");
 const catchAsync = require("./../utils/catchAsync");
 const AppError = require("./../utils/appError");
 const factory = require("./handlerFactory");
-
+const Category = require("./../models/categoryModel");
 const tourDurationMs = (tour) =>
   tour.duration * (tour.durationUnit === "days" ? 24 : 1) * 60 * 60 * 1000;
 
@@ -123,6 +123,26 @@ const GUIDE_FIELDS = [
   "meetingPoint",
   "locations",
 ];
+
+// While creating or editing a tour, a guide can type a NEW category:
+//   "category": "food"                                 -> an existing category (its slug)
+//   "newCategory": { "ar": "تسوق", "en": "Shopping" }  -> created here (or reused if it exists)
+exports.resolveCategory = catchAsync(async (req, res, next) => {
+  const { newCategory } = req.body;
+  if (newCategory === undefined) return next();
+
+  if (typeof newCategory !== "object" || newCategory === null) {
+    return next(new AppError("newCategory needs an ar and an en name", 400));
+  }
+
+  const { category } = await Category.createOrGet(
+    { name: { ar: newCategory.ar, en: newCategory.en } },
+    req.user._id,
+  );
+  req.body.category = category.slug;
+  delete req.body.newCategory;
+  next();
+});
 
 // Whitelist: nobody can send bookingsCount, ratings, or (unless admin) status
 exports.filterTourBody = (req, res, next) => {
