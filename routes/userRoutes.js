@@ -41,12 +41,13 @@ router.use(authController.restrictTo("admin"));
 
 router.get("/guide-applications", userController.getGuideApplications);
 router.patch("/guide-applications/:id", userController.reviewGuideApplication);
+router.patch("/:id/status", userController.setAccountStatus);
 
 router.get("/", userController.getAllUsers);
 
 router
   .route("/:id")
-  .get(userController.getUser)
+  .get(userController.getAdminUser)
   .patch(userController.filterAdminUpdate, userController.updateUser)
   .delete(userController.deleteUser);
 

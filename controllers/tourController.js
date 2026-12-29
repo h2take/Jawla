@@ -1,9 +1,44 @@
 const multer = require("multer");
+const mongoose = require("mongoose");
 const sharp = require("sharp");
 const Tour = require("./../models/tourModel");
+const User = require("./../models/userModel");
 const catchAsync = require("./../utils/catchAsync");
 const AppError = require("./../utils/appError");
 const factory = require("./handlerFactory");
+
+const tourDurationMs = (tour) =>
+  tour.duration * (tour.durationUnit === "days" ? 24 : 1) * 60 * 60 * 1000;
+
+const findScheduleConflict = (tour, otherTours) => {
+  const durationMs = tourDurationMs(tour);
+
+  for (const startDate of tour.startDates || []) {
+    const start = new Date(startDate).getTime();
+    const end = start + durationMs;
+
+    for (const otherTour of otherTours) {
+      const otherDurationMs = tourDurationMs(otherTour);
+      for (const otherStartDate of otherTour.startDates || []) {
+        const otherStart = new Date(otherStartDate).getTime();
+        const otherEnd = otherStart + otherDurationMs;
+
+        if (start < otherEnd && otherStart < end) {
+          return { tour: otherTour, startDate: otherStartDate };
+        }
+      }
+    }
+  }
+
+  return null;
+};
+
+const scheduleConflictMessage = (conflict) => {
+  const tourName =
+    conflict.tour.name?.en || conflict.tour.name?.ar || "another tour";
+  const startTime = new Date(conflict.startDate).toISOString();
+  return `This overlaps with your tour "${tourName}" scheduled for ${startTime}. Choose a different start time.`;
+};
 
 //   IMAGE UPLOAD
 const IMAGE_EXT = /\.(jpe?g|png|webp|gif)$/i;
@@ -110,6 +145,21 @@ exports.setTourGuide = (req, res, next) => {
   next();
 };
 
+exports.checkGuideTourSchedule = catchAsync(async (req, res, next) => {
+  if (req.user.role !== "guide") return next();
+
+  const otherTours = await Tour.find({
+    guides: req.user._id,
+    status: { $in: ["pending", "approved"] },
+  }).select("name startDates duration durationUnit");
+  const conflict = findScheduleConflict(req.body, otherTours);
+
+  if (conflict) {
+    return next(new AppError(scheduleConflictMessage(conflict), 409));
+  }
+  next();
+});
+
 exports.restrictToOwner = catchAsync(async (req, res, next) => {
   const tour = await Tour.findById(req.params.id);
   if (!tour) return next(new AppError("No tour found with that ID", 404));
@@ -129,9 +179,7 @@ exports.getAllTours = catchAsync(async (req, res, next) => {
     Tour.findPublic(req.query)
       .select(CARD_FIELDS)
       .populate("city", "name slug")
-      .populate(
-        "guides",
-        "name"),
+      .populate("guides", "name"),
     Tour.countPublic(req.query),
   ]);
 
@@ -175,6 +223,7 @@ exports.getMyTours = catchAsync(async (req, res, next) => {
 // For the edit page: a guide can open their own tour in any status
 exports.getMyTour = catchAsync(async (req, res, next) => {
   const tour = await Tour.findById(req.params.id)
+    .select("+guideInvitations")
     .populate("city", "name slug")
     .populate(
       "guides",
@@ -186,6 +235,212 @@ exports.getMyTour = catchAsync(async (req, res, next) => {
   }
 
   res.status(200).json({ status: "success", data: { tour } });
+});
+
+exports.getMyGuideInvitations = catchAsync(async (req, res) => {
+  const tours = await Tour.find({
+    guideInvitations: {
+      $elemMatch: { guide: req.user._id, status: "pending" },
+    },
+  })
+    .select("name summary imageCover city +guideInvitations")
+    .populate("city", "name slug");
+
+  const pendingInvitations = tours.flatMap((tour) =>
+    tour.guideInvitations
+      .filter(
+        (invitation) =>
+          String(invitation.guide) === String(req.user._id) &&
+          invitation.status === "pending",
+      )
+      .map((invitation) => ({ tour, invitation })),
+  );
+  const inviterIds = [
+    ...new Set(
+      pendingInvitations.map(({ invitation }) =>
+        String(invitation.invitedBy),
+      ),
+    ),
+  ];
+  const inviters = await User.find({ _id: { $in: inviterIds } }).select(
+    "name photo",
+  );
+  const invitersById = new Map(
+    inviters.map((inviter) => [String(inviter._id), inviter]),
+  );
+
+  const invitations = pendingInvitations.map(({ tour, invitation }) => {
+    const inviter = invitersById.get(String(invitation.invitedBy));
+    return {
+      id: invitation._id,
+      invitedAt: invitation.invitedAt,
+      invitedBy: {
+        id: inviter?._id || invitation.invitedBy,
+        name: inviter?.name || null,
+        photo: inviter?.photo || null,
+      },
+      tour: {
+        id: tour._id,
+        name: tour.name,
+        summary: tour.summary,
+        imageCover: tour.imageCover,
+        city: tour.city,
+      },
+    };
+  });
+
+  res.status(200).json({
+    status: "success",
+    results: invitations.length,
+    data: { invitations },
+  });
+});
+
+exports.getInvitableGuides = catchAsync(async (req, res, next) => {
+  const tour = await Tour.findById(req.params.id).select(
+    "guides +guideInvitations",
+  );
+  if (!tour) return next(new AppError("No tour found with that ID", 404));
+  if (!tour.isOwnedBy(req.user)) {
+    return next(
+      new AppError("You can only invite guides to your own tours", 403),
+    );
+  }
+
+  const alreadyInvited = tour.guideInvitations
+    .filter((invitation) => invitation.status === "pending")
+    .map((invitation) => invitation.guide);
+  const excludedGuideIds = [...tour.guides, ...alreadyInvited];
+  const guides = await User.find({
+    role: "guide",
+    "guideProfile.status": "approved",
+    _id: { $nin: excludedGuideIds },
+  })
+    .select(
+      "name photo guideProfile.bio guideProfile.languages guideProfile.yearsOfExperience",
+    )
+    .sort("name");
+
+  res.status(200).json({
+    status: "success",
+    results: guides.length,
+    data: { guides },
+  });
+});
+
+exports.inviteGuide = catchAsync(async (req, res, next) => {
+  const { guideId } = req.body;
+  if (!mongoose.Types.ObjectId.isValid(guideId)) {
+    return next(new AppError("Please provide a valid guide ID", 400));
+  }
+
+  const tour = await Tour.findById(req.params.id).select("+guideInvitations");
+  if (!tour) return next(new AppError("No tour found with that ID", 404));
+  if (!tour.isOwnedBy(req.user)) {
+    return next(
+      new AppError("You can only invite guides to your own tours", 403),
+    );
+  }
+  if (tour.guides.some((guide) => String(guide) === String(guideId))) {
+    return next(new AppError("This guide is already part of the tour", 409));
+  }
+
+  const guide = await User.findOne({
+    _id: guideId,
+    role: "guide",
+    "guideProfile.status": "approved",
+  });
+  if (!guide) {
+    return next(new AppError("No approved guide found with that ID", 404));
+  }
+
+  let invitation = tour.guideInvitations.find(
+    (item) => String(item.guide) === String(guide._id),
+  );
+  if (invitation?.status === "pending") {
+    return next(
+      new AppError("This guide already has a pending invitation", 409),
+    );
+  }
+
+  if (invitation) {
+    invitation.status = "pending";
+    invitation.invitedBy = req.user._id;
+    invitation.invitedAt = new Date();
+    invitation.respondedAt = undefined;
+  } else {
+    tour.guideInvitations.push({
+      guide: guide._id,
+      invitedBy: req.user._id,
+    });
+    invitation = tour.guideInvitations[tour.guideInvitations.length - 1];
+  }
+
+  await tour.save();
+  res.status(201).json({
+    status: "success",
+    data: {
+      invitation: {
+        id: invitation._id,
+        guide: guide._id,
+        status: invitation.status,
+      },
+    },
+  });
+});
+
+exports.respondToGuideInvitation = catchAsync(async (req, res, next) => {
+  const { decision } = req.body;
+  if (!["accept", "reject"].includes(decision)) {
+    return next(new AppError("Decision must be accept or reject", 400));
+  }
+
+  const tour = await Tour.findById(req.params.id).select("+guideInvitations");
+  if (!tour) return next(new AppError("No tour found with that ID", 404));
+
+  const invitation = tour.guideInvitations.find(
+    (item) =>
+      String(item.guide) === String(req.user._id) &&
+      String(item._id) === String(req.params.invitationId),
+  );
+  if (!invitation) {
+    return next(
+      new AppError("No invitation found for this guide and tour", 404),
+    );
+  }
+  if (invitation.status !== "pending") {
+    return next(new AppError("This invitation has already been answered", 409));
+  }
+
+  if (decision === "accept") {
+    const otherTours = await Tour.find({
+      _id: { $ne: tour._id },
+      guides: req.user._id,
+      status: { $in: ["pending", "approved"] },
+    }).select("name startDates duration durationUnit");
+    const conflict = findScheduleConflict(tour, otherTours);
+
+    if (conflict) {
+      return next(
+        new AppError(scheduleConflictMessage(conflict), 409),
+      );
+    }
+  }
+
+  invitation.status = decision === "accept" ? "accepted" : "rejected";
+  invitation.respondedAt = new Date();
+  if (
+    decision === "accept" &&
+    !tour.guides.some((guide) => String(guide) === String(req.user._id))
+  ) {
+    tour.guides.push(req.user._id);
+  }
+  await tour.save();
+
+  res.status(200).json({
+    status: "success",
+    data: { invitation: { id: invitation._id, status: invitation.status } },
+  });
 });
 
 // ADMIN: every tour in any status (?status= ?city= ?category= ?guide= ?search=)
@@ -240,15 +495,15 @@ exports.getToursWithin = catchAsync(async (req, res, next) => {
       new AppError("Please provide latitude and longitude as lat,lng", 400),
     );
   }
-  
+
   const radius = unit === "mi" ? distance / 3963.2 : distance / 6378.1;
   const tours = await Tour.within(point.lat, point.lng, radius).select(
     CARD_FIELDS,
   );
-  
+
   res
-  .status(200)
-  .json({ status: "success", results: tours.length, data: { tours } });
+    .status(200)
+    .json({ status: "success", results: tours.length, data: { tours } });
 });
 
 exports.getDistances = catchAsync(async (req, res, next) => {
@@ -259,7 +514,7 @@ exports.getDistances = catchAsync(async (req, res, next) => {
       new AppError("Please provide latitude and longitude as lat,lng", 400),
     );
   }
-  
+
   const multiplier = unit === "mi" ? 0.000621371 : 0.001;
   const distances = await Tour.distancesFrom(point.lat, point.lng, multiplier);
 

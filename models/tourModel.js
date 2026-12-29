@@ -47,6 +47,30 @@ const tourSchema = new mongoose.Schema(
       required: [true, "A tour must have a category"],
     },
     guides: [{ type: mongoose.Schema.ObjectId, ref: "User" }],
+    guideInvitations: {
+      type: [
+        {
+          guide: {
+            type: mongoose.Schema.ObjectId,
+            ref: "User",
+            required: true,
+          },
+          invitedBy: {
+            type: mongoose.Schema.ObjectId,
+            ref: "User",
+            required: true,
+          },
+          status: {
+            type: String,
+            enum: ["pending", "accepted", "rejected"],
+            default: "pending",
+          },
+          invitedAt: { type: Date, default: Date.now },
+          respondedAt: Date,
+        },
+      ],
+      select: false,
+    },
     languages: [String],
 
     duration: { type: Number, required: [true, "A tour must have a duration"] },
@@ -176,10 +200,23 @@ tourSchema.query.paginate = function (page, limit) {
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const scopeToUser = (user) =>
   user.role === "admin" ? {} : { guides: user._id };
+// a query value must be a plain number string, otherwise ignore it
+const num = (v) =>
+  typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))
+    ? Number(v)
+    : null;
 
 // Public filter used by the home page (only approved tours)
 tourSchema.statics.buildFilter = function (params = {}) {
-  const { city, category, search, minPrice, maxPrice } = params;
+  const {
+    city,
+    category,
+    search,
+    minPrice,
+    maxPrice,
+    minRating,
+    durationUnit,
+  } = params;
   const filter = { status: "approved" };
 
   // typeof checks stop query-injection like ?city[$ne]=x
@@ -190,6 +227,26 @@ tourSchema.statics.buildFilter = function (params = {}) {
     filter.price = {};
     if (minPrice) filter.price.$gte = Number(minPrice);
     if (maxPrice) filter.price.$lte = Number(maxPrice);
+  }
+  // rating: ?minRating=4.5 -> tours rated 4.5 and above
+  if (
+    typeof minRating === "string" &&
+    minRating.trim() !== "" &&
+    Number.isFinite(Number(minRating))
+  ) {
+    filter.ratingsAverage = { $gte: Number(minRating) };
+  }
+
+  // duration: ?durationUnit=hours&minDuration=3&maxDuration=5
+  if (durationUnit === "hours" || durationUnit === "days") {
+    filter.durationUnit = durationUnit;
+  }
+  const minDuration = num(params.minDuration);
+  const maxDuration = num(params.maxDuration);
+  if (minDuration !== null || maxDuration !== null) {
+    filter.duration = {};
+    if (minDuration !== null) filter.duration.$gte = minDuration;
+    if (maxDuration !== null) filter.duration.$lte = maxDuration;
   }
 
   if (typeof search === "string" && search.trim()) {

@@ -4,6 +4,7 @@ const User = require("../models/userModel");
 const catchAsync = require("../utils/catchAsync");
 const AppError = require("../utils/appError");
 const factory = require("./handlerFactory");
+const APIFeatures = require("../utils/apiFeatures");
 
 // ===================== PHOTO UPLOAD =====================
 const upload = multer({
@@ -149,7 +150,105 @@ exports.filterAdminUpdate = (req, res, next) => {
   next();
 };
 
-exports.getAllUsers = factory.getAll(User, "users");
+const getAccountActiveStates = async (userIds) => {
+  const states = await User.aggregate([
+    { $match: { _id: { $in: userIds } } },
+    { $project: { active: 1 } },
+  ]);
+  return new Map(
+    states.map((state) => [String(state._id), state.active !== false]),
+  );
+};
+
+const serializeAdminUser = (user, active = user.active !== false) => {
+  const data = user.toObject();
+  delete data.passwordChangedAt;
+  return {
+    ...data,
+    active,
+    accountStatus: active ? "active" : "suspended",
+  };
+};
+
+exports.getAllUsers = catchAsync(async (req, res) => {
+  const features = new APIFeatures(
+    User.find().includeInactiveAccounts(),
+    req.query,
+  ).filter();
+  const total = await User.countDocuments(
+    features.query.getFilter(),
+  ).includeInactiveAccounts();
+
+  features.sort().limitFields().paginate();
+  const users = await features.query.select("+active");
+  const activeStates = await getAccountActiveStates(
+    users.map((user) => user._id),
+  );
+
+  res.status(200).json({
+    status: "success",
+    results: users.length,
+    total,
+    page: Number(req.query.page) || 1,
+    data: {
+      users: users.map((user) =>
+        serializeAdminUser(user, activeStates.get(String(user._id))),
+      ),
+    },
+  });
+});
+
+exports.getAdminUser = catchAsync(async (req, res, next) => {
+  const user = await User.findById(req.params.id)
+    .includeInactiveAccounts()
+    .select("+active");
+  if (!user) {
+    return next(new AppError("No document found with that ID", 404));
+  }
+  const activeStates = await getAccountActiveStates([user._id]);
+  res
+    .status(200)
+    .json({
+      status: "success",
+      data: {
+        user: serializeAdminUser(
+          user,
+          activeStates.get(String(user._id)),
+        ),
+      },
+    });
+});
+
+exports.setAccountStatus = catchAsync(async (req, res, next) => {
+  const { active } = req.body;
+  if (typeof active !== "boolean") {
+    return next(new AppError("active must be true or false", 400));
+  }
+  if (!active && String(req.params.id) === String(req.user._id)) {
+    return next(new AppError("You cannot suspend your own account", 400));
+  }
+
+  const result = await User.updateOne(
+    { _id: req.params.id },
+    { $set: { active } },
+    { runValidators: true },
+  );
+  if (!result.matchedCount) {
+    return next(new AppError("No document found with that ID", 404));
+  }
+
+  res.status(200).json({
+    status: "success",
+    data: {
+      user: {
+        id: req.params.id,
+        active,
+        status: active ? "active" : "suspended",
+      },
+    },
+  });
+});
+
 exports.getUser = factory.getOne(User, "user");
 exports.updateUser = factory.updateOne(User, "user");
 exports.deleteUser = factory.deleteOne(User);

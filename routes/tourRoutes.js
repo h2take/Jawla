@@ -14,10 +14,10 @@ const guideOrAdmin = [
 
 router.use("/:tourId/wishlist", wishlistRouter);
 
-//  Nested: /tours/:tourId/reviews 
+//  Nested: /tours/:tourId/reviews
 router.use("/:tourId/reviews", reviewRouter);
 
-//  Public 
+//  Public
 router.get("/", tourController.getAllTours);
 
 router.get(
@@ -26,9 +26,21 @@ router.get(
 );
 router.get("/distances/:latlng/unit/:unit", tourController.getDistances);
 
-//  Guide / admin (fixed paths first) 
+//  Guide / admin (fixed paths first)
 router.get("/my-tours", guideOrAdmin, tourController.getMyTours);
 router.get("/my-tours/:id", guideOrAdmin, tourController.getMyTour);
+router.get(
+  "/my-invitations",
+  authController.protect,
+  authController.restrictTo("guide"),
+  tourController.getMyGuideInvitations,
+);
+router.get(
+  "/:id/invitable-guides",
+  authController.protect,
+  authController.restrictTo("guide"),
+  tourController.getInvitableGuides,
+);
 router.get(
   "/admin",
   authController.protect,
@@ -73,7 +85,21 @@ router.post(
   guideOrAdmin,
   tourController.filterTourBody,
   tourController.setTourGuide,
+  tourController.checkGuideTourSchedule,
   tourController.createTour,
+);
+
+router.post(
+  "/:id/invitations",
+  authController.protect,
+  authController.restrictTo("guide"),
+  tourController.inviteGuide,
+);
+router.patch(
+  "/:id/invitations/:invitationId",
+  authController.protect,
+  authController.restrictTo("guide"),
+  tourController.respondToGuideInvitation,
 );
 
 // Images are uploaded separately from the JSON data

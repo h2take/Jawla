@@ -88,13 +88,20 @@ userSchema.pre("save", function () {
 
 // hide deactivated users from every find query
 userSchema.pre(/^find/, function () {
+  if (this._includeInactiveAccounts) return;
   this.find({ active: { $ne: false } });
 });
 
 // count queries need the same filter, or deactivated users inflate the total
 userSchema.pre("countDocuments", function () {
+  if (this._includeInactiveAccounts) return;
   this.where({ active: { $ne: false } });
 });
+
+userSchema.query.includeInactiveAccounts = function () {
+  this._includeInactiveAccounts = true;
+  return this;
+};
 
 //    INSTANCE METHODS
 userSchema.methods.correctPassword = async function (candidate, userPassword) {
