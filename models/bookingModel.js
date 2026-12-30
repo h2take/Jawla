@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const Tour = require("./tourModel");
 const AppError = require("../utils/appError");
-
+const Notification = require("./notificationModel");
 // A pending card booking holds its spots this long. Stripe sessions expire
 // after 31 minutes, so a payment can never complete after the hold is gone.
 const HOLD_MS = 35 * 60 * 1000;
@@ -92,6 +92,17 @@ bookingSchema.statics.availability = async function (tour) {
   );
 };
 
+// Notify the traveller and the tour guides after a booking is confirmed.
+bookingSchema.statics.notifyConfirmed = async function (booking, tour) {
+  if (!tour) return;
+  const params = { tour: tour.name, participants: booking.participants };
+  const data = { booking: booking._id, tour: tour._id };
+  await Promise.all([
+    Notification.notify(booking.user, "booking_confirmed", params, data),
+    Notification.notify(tour.guides, "new_booking", params, data),
+  ]);
+};
+
 // all the booking rules live here
 bookingSchema.statics.reserve = async function (
   tour,
@@ -147,7 +158,10 @@ bookingSchema.statics.reserve = async function (
     status: paymentMethod === "cash" ? "confirmed" : "pending",
   });
 
-  if (booking.status === "confirmed") await Tour.registerBooking(tour._id);
+  if (booking.status === "confirmed") {
+    await Tour.registerBooking(tour._id);
+    await this.notifyConfirmed(booking, tour);
+  }
   return booking;
 };
 
@@ -358,7 +372,11 @@ bookingSchema.statics.markPaid = async function (session) {
     { status: "confirmed", paid: true, paymentIntent: session.payment_intent },
     { new: true },
   );
-  if (booking) await Tour.registerBooking(booking.tour);
+  if (booking) {
+    await Tour.registerBooking(booking.tour);
+    const tour = await Tour.findById(booking.tour).select("name guides");
+    await this.notifyConfirmed(booking, tour);
+  }
   return booking;
 };
 
@@ -386,6 +404,15 @@ bookingSchema.methods.cancel = async function () {
   this.cancelledAt = new Date();
   await this.save();
   if (wasConfirmed) await Tour.registerBooking(this.tour, -1);
+  const tour = await Tour.findById(this.tour).select("name");
+  if (tour) {
+    await Notification.notify(
+      this.user,
+      "booking_cancelled",
+      { tour: tour.name },
+      { booking: this._id, tour: tour._id },
+    );
+  }
   return this;
 };
 

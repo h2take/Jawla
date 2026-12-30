@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const slugify = require("slugify");
 const Category = require("./categoryModel");
+const Notification = require("./notificationModel");
 const bilingual = (required = false) => ({
   ar: {
     type: String,
@@ -457,14 +458,32 @@ tourSchema.methods.hasStartDate = function (date) {
 //   MIDDLEWARE
 // Slug from the English name (on create / save)
 tourSchema.pre("save", function () {
+  this.$locals.wasNew = this.isNew;
   if (this.isModified("name")) {
     this.slug = slugify(this.name.en, { lower: true });
   }
 });
 
+tourSchema.post("save", async function () {
+  if (this.$locals.wasNew && this.status === "pending") {
+    await Notification.notifyAdmins(
+      "admin_new_tour",
+      { tour: this.name },
+      { tour: this._id },
+    );
+  }
+});
+
 // Keep the slug in sync when a tour is renamed through an update
-tourSchema.pre("findOneAndUpdate", function () {
+tourSchema.pre("findOneAndUpdate", async function () {
   const update = this.getUpdate() || {};
+  const nextStatus = update.status ?? update.$set?.status;
+  if (nextStatus !== undefined) {
+    this._before = await this.model
+      .findOne(this.getFilter())
+      .select("status");
+  }
+
   const en =
     update.name?.en ??
     update["name.en"] ??
@@ -481,6 +500,17 @@ tourSchema.pre("findOneAndUpdate", function () {
       if (loc.coordinates?.length) loc.type = "Point";
     });
   }
+});
+
+tourSchema.post("findOneAndUpdate", async function (tour) {
+  if (!tour || !this._before || this._before.status === tour.status) return;
+  if (!["approved", "rejected"].includes(tour.status)) return;
+  await Notification.notify(
+    tour.guides,
+    tour.status === "approved" ? "tour_approved" : "tour_rejected",
+    { tour: tour.name },
+    { tour: tour._id },
+  );
 });
 
 // for

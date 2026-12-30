@@ -7,6 +7,7 @@ const catchAsync = require("./../utils/catchAsync");
 const AppError = require("./../utils/appError");
 const factory = require("./handlerFactory");
 const Category = require("./../models/categoryModel");
+const Notifications = require("./../models/notificationModel");
 const tourDurationMs = (tour) =>
   tour.duration * (tour.durationUnit === "days" ? 24 : 1) * 60 * 60 * 1000;
 
@@ -397,6 +398,12 @@ exports.inviteGuide = catchAsync(async (req, res, next) => {
   }
 
   await tour.save();
+  await Notifications.notify(
+    guide._id,
+    "guide_invitation",
+    { name: req.user.name, tour: tour.name },
+    { tour: tour._id, invitation: invitation._id },
+  );
   res.status(201).json({
     status: "success",
     data: {
@@ -456,6 +463,15 @@ exports.respondToGuideInvitation = catchAsync(async (req, res, next) => {
     tour.guides.push(req.user._id);
   }
   await tour.save();
+
+  await Notifications.notify(
+    invitation.invitedBy,
+    decision === "accept"
+      ? "guide_invitation_accepted"
+      : "guide_invitation_rejected",
+    { name: req.user.name, tour: tour.name },
+    { tour: tour._id },
+  );
 
   res.status(200).json({
     status: "success",

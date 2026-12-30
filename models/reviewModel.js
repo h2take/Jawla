@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Tour = require("./tourModel");
+const Notification = require("./notificationModel");
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const reviewSchema = new mongoose.Schema(
   {
@@ -199,6 +200,17 @@ reviewSchema.statics.adminList = async function (params = {}) {
 // after a review is created
 reviewSchema.post("save", async function () {
   await this.constructor.calcAverageRatings(this.tour);
+
+  const tour = await Tour.findById(this.tour).select("name guides");
+  const author = await mongoose.model("User").findById(this.user).select("name");
+  if (tour) {
+    await Notification.notify(
+      tour.guides,
+      "new_review",
+      { name: author?.name, tour: tour.name, rating: this.rating },
+      { tour: tour._id, review: this._id },
+    );
+  }
 });
 
 // after a review is updated or deleted (findByIdAndUpdate / findByIdAndDelete)

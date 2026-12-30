@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const mongoose = require("mongoose");
 const validator = require("validator");
 const bcrypt = require("bcryptjs");
-
+const Notification = require("./notificationModel");
 const GUIDE_PROFILE_FIELDS = ["bio", "languages", "phone", "yearsOfExperience"];
 // A 6-digit code has only 1,000,000 possibilities, so a plain hash could be
 // reversed in seconds. Mixing in the server secret (HMAC) prevents that.
@@ -136,23 +136,33 @@ userSchema.methods.updateGuideProfile = function (data) {
   return this.save({ validateModifiedOnly: true });
 };
 
-userSchema.methods.submitGuideApplication = function (data) {
+userSchema.methods.submitGuideApplication = async function (data) {
   GUIDE_PROFILE_FIELDS.forEach((key) => {
     if (data[key] !== undefined) this.set(`guideProfile.${key}`, data[key]);
   });
   this.guideProfile.status = "pending";
-  return this.save({ validateModifiedOnly: true });
+  await this.save({ validateModifiedOnly: true });
+  await Notification.notifyAdmins(
+    "admin_new_application",
+    { name: this.name },
+    { user: this._id },
+  );
+  return this;
 };
 
-userSchema.methods.approveGuide = function () {
+userSchema.methods.approveGuide = async function () {
   this.role = "guide";
   this.guideProfile.status = "approved";
-  return this.save({ validateModifiedOnly: true });
+  await this.save({ validateModifiedOnly: true });
+  await Notification.notify(this._id, "guide_application_approved");
+  return this;
 };
 
-userSchema.methods.rejectGuide = function () {
+userSchema.methods.rejectGuide = async function () {
   this.guideProfile.status = "rejected";
-  return this.save({ validateModifiedOnly: true });
+  await this.save({ validateModifiedOnly: true });
+  await Notification.notify(this._id, "guide_application_rejected");
+  return this;
 };
 
 //    STATICS
