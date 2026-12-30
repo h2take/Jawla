@@ -278,9 +278,7 @@ exports.getMyGuideInvitations = catchAsync(async (req, res) => {
   );
   const inviterIds = [
     ...new Set(
-      pendingInvitations.map(({ invitation }) =>
-        String(invitation.invitedBy),
-      ),
+      pendingInvitations.map(({ invitation }) => String(invitation.invitedBy)),
     ),
   ];
   const inviters = await User.find({ _id: { $in: inviterIds } }).select(
@@ -448,9 +446,7 @@ exports.respondToGuideInvitation = catchAsync(async (req, res, next) => {
     const conflict = findScheduleConflict(tour, otherTours);
 
     if (conflict) {
-      return next(
-        new AppError(scheduleConflictMessage(conflict), 409),
-      );
+      return next(new AppError(scheduleConflictMessage(conflict), 409));
     }
   }
 
@@ -481,7 +477,10 @@ exports.respondToGuideInvitation = catchAsync(async (req, res, next) => {
 
 // ADMIN: every tour in any status (?status= ?city= ?category= ?guide= ?search=)
 exports.getAdminTours = catchAsync(async (req, res, next) => {
-  const filter = Tour.buildAdminFilter(req.query);
+  // Express 5 ignores writes to req.query, so the status routes use req.tourStatus
+  const params = { ...req.query };
+  if (req.tourStatus) params.status = req.tourStatus;
+  const filter = Tour.buildAdminFilter(params);
 
   const [tours, total] = await Promise.all([
     Tour.find(filter)

@@ -3,7 +3,28 @@ const mongoose = require("mongoose");
 const validator = require("validator");
 const bcrypt = require("bcryptjs");
 const Notification = require("./notificationModel");
-const GUIDE_PROFILE_FIELDS = ["bio", "languages", "phone", "yearsOfExperience"];
+const GUIDE_PROFILE_FIELDS = [
+  "bio",
+  "languages",
+  "phone",
+  "yearsOfExperience",
+  "dateOfBirth",
+  "cityOfResidence",
+  "previousExperience",
+  "geographicalKnowledge",
+  "specializations",
+  "availability",
+  "personalIntroduction",
+  "motivation",
+  "supportingDocuments",
+];
+const documentMetadataSchema = new mongoose.Schema(
+  {
+    filename: { type: String, required: true, trim: true, maxlength: 255 },
+    size: { type: Number, required: true, min: 0 },
+  },
+  { _id: false },
+);
 // A 6-digit code has only 1,000,000 possibilities, so a plain hash could be
 // reversed in seconds. Mixing in the server secret (HMAC) prevents that.
 const hashCode = (code) =>
@@ -60,6 +81,19 @@ const userSchema = new mongoose.Schema(
       languages: [String],
       phone: String,
       yearsOfExperience: { type: Number, min: 0 },
+      dateOfBirth: Date,
+      cityOfResidence: { type: String, trim: true },
+      previousExperience: { type: String, trim: true },
+      geographicalKnowledge: { type: String, trim: true },
+      specializations: [{ type: String, trim: true }],
+      availability: { type: String, trim: true },
+      personalIntroduction: { type: String, trim: true },
+      motivation: { type: String, trim: true },
+      supportingDocuments: {
+        cv: documentMetadataSchema,
+        certificates: [documentMetadataSchema],
+        otherDocuments: [documentMetadataSchema],
+      },
       status: {
         type: String,
         enum: ["none", "pending", "approved", "rejected"],

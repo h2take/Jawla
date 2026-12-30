@@ -17,12 +17,28 @@ exports.getAllCategories = catchAsync(async (req, res, next) => {
   });
 });
 
-exports.getCategory = catchAsync(async (req, res, next) => {
-  const category = await Category.findById(req.params.id).populate("tourCount");
-  if (!category)
-    return next(new AppError("No category found with that ID", 404));
+exports.createCategory = catchAsync(async (req, res) => {
+  const { category, created } = await Category.createOrGet(
+    req.body,
+    req.user._id,
+  );
+  res
+    .status(created ? 201 : 200)
+    .json({ status: "success", data: { category } });
+});
 
-  res.status(200).json({ status: "success", data: { category } });
+exports.getAdminCategories = catchAsync(async (req, res) => {
+  const categories = await Category.find()
+    .select("+createdBy")
+    .sort("order name.en")
+    .populate("createdBy", "name")
+    .populate("tourCount");
+
+  res.status(200).json({
+    status: "success",
+    results: categories.length,
+    data: { categories },
+  });
 });
 
 // Admin: only these fields can be sent (the slug can never be changed)

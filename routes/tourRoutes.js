@@ -47,53 +47,29 @@ router.get(
   authController.restrictTo("admin"),
   tourController.getAdminTours,
 );
-router.get(
-  "/admin/status-pending",
-  authController.protect,
-  authController.restrictTo("admin"),
-  (req, res, next) => {
-    req.query.status = "pending";
-    next();
-  },
-  tourController.getAdminTours,
-);
-router.get(
-  "/admin/status-approved",
-  authController.protect,
-  authController.restrictTo("admin"),
-  (req, res, next) => {
-    req.query.status = "approved";
-    next();
-  },
-  tourController.getAdminTours,
-);
-router.get(
-  "/admin/status-rejected",
-  authController.protect,
-  authController.restrictTo("admin"),
-  (req, res, next) => {
-    req.query.status = "rejected";
-    next();
-  },
-  tourController.getAdminTours,
-);
+const adminOnly = [authController.protect, authController.restrictTo("admin")];
+
+["pending", "approved", "rejected"].forEach((status) => {
+  router.get(
+    `/admin/status-${status}`,
+    adminOnly,
+    (req, res, next) => {
+      req.tourStatus = status;
+      next();
+    },
+    tourController.getAdminTours,
+  );
+});
 router.get("/tour-stats", guideOrAdmin, tourController.getTourStats);
 router.get("/monthly-plan/:year", guideOrAdmin, tourController.getMonthlyPlan);
 
 router.post(
   "/",
   guideOrAdmin,
-  tourController.filterTourBody,
-  tourController.setTourGuide,
-  tourController.checkGuideTourSchedule,
-  tourController.createTour,
-);
-router.post(
-  "/",
-  guideOrAdmin,
   tourController.resolveCategory,
   tourController.filterTourBody,
   tourController.setTourGuide,
+  tourController.checkGuideTourSchedule,
   tourController.createTour,
 );
 

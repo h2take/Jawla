@@ -74,7 +74,66 @@ exports.deleteMe = catchAsync(async (req, res, next) => {
 });
 
 // ================= GUIDE APPLICATION (user) =================
-const PROFILE_FIELDS = ["bio", "languages", "phone", "yearsOfExperience"];
+const PROFILE_FIELDS = [
+  "bio",
+  "languages",
+  "phone",
+  "yearsOfExperience",
+  "dateOfBirth",
+  "cityOfResidence",
+  "previousExperience",
+  "geographicalKnowledge",
+  "specializations",
+  "availability",
+  "personalIntroduction",
+  "motivation",
+  "supportingDocuments",
+];
+const DOCUMENT_EXTENSIONS = /\.(pdf|doc|docx|jpg|jpeg|png)$/i;
+
+const normalizeDocumentMetadata = (file, required = false) => {
+  if (file === undefined && !required) return undefined;
+  if (!file || typeof file !== "object" || Array.isArray(file)) return null;
+
+  const providedName =
+    typeof file.filename === "string"
+      ? file.filename
+      : typeof file.name === "string"
+        ? file.name
+        : "";
+  const filename = providedName.split(/[\\/]/).pop().trim();
+  const size = Number(file.size);
+  if (
+    !filename ||
+    filename.length > 255 ||
+    !DOCUMENT_EXTENSIONS.test(filename) ||
+    !Number.isSafeInteger(size) ||
+    size < 0
+  ) {
+    return null;
+  }
+  return { filename, size };
+};
+
+const normalizeSupportingDocuments = (documents) => {
+  if (!documents || typeof documents !== "object" || Array.isArray(documents)) {
+    return null;
+  }
+  const cv = normalizeDocumentMetadata(documents.cv, true);
+  if (!cv) return null;
+
+  const normalized = { cv, certificates: [], otherDocuments: [] };
+  for (const field of ["certificates", "otherDocuments"]) {
+    const files = documents[field] === undefined ? [] : documents[field];
+    if (!Array.isArray(files)) return null;
+    for (const file of files) {
+      const metadata = normalizeDocumentMetadata(file);
+      if (!metadata) return null;
+      normalized[field].push(metadata);
+    }
+  }
+  return normalized;
+};
 
 exports.applyAsGuide = catchAsync(async (req, res, next) => {
   const { role, guideProfile } = req.user;
@@ -86,7 +145,35 @@ exports.applyAsGuide = catchAsync(async (req, res, next) => {
     return next(new AppError("Your application is already under review", 400));
   }
 
-  await req.user.submitGuideApplication(filterObj(req.body, ...PROFILE_FIELDS));
+  const application = filterObj(req.body, ...PROFILE_FIELDS);
+  const supportingDocuments = normalizeSupportingDocuments(
+    application.supportingDocuments,
+  );
+  if (!supportingDocuments) {
+    return next(
+      new AppError(
+        "Please provide CV filename and size metadata; optional documents must include valid filenames and sizes",
+        400,
+      ),
+    );
+  }
+  application.supportingDocuments = supportingDocuments;
+
+  if (
+    application.dateOfBirth !== undefined &&
+    Number.isNaN(new Date(application.dateOfBirth).getTime())
+  ) {
+    return next(new AppError("Please provide a valid date of birth", 400));
+  }
+  if (
+    application.specializations !== undefined &&
+    (!Array.isArray(application.specializations) ||
+      application.specializations.some((item) => typeof item !== "string"))
+  ) {
+    return next(new AppError("specializations must be an array of strings", 400));
+  }
+
+  await req.user.submitGuideApplication(application);
 
   res.status(200).json({
     status: "success",
