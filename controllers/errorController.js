@@ -1,5 +1,7 @@
 const AppError = require("../utils/appError");
-
+const AR = require("../utils/messagesAr");
+const translate = (message, req) =>
+  req.acceptsLanguages("en", "ar") === "ar" ? AR[message] || message : message;
 const handleCastErrorDB = (err) => {
   const message = `Invalid ${err.path}: ${err.value}.`;
   return new AppError(message, 400);

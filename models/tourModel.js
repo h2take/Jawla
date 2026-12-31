@@ -18,8 +18,8 @@ const bilingual = (required = false) => ({
 const geoPoint = {
   type: { type: String, enum: ["Point"] },
   coordinates: [Number], // [longitude, latitude]
-  address: String,
-  description: String,
+  address: bilingual(),
+  description: bilingual(),
 };
 
 const tourSchema = new mongoose.Schema(
@@ -78,7 +78,6 @@ const tourSchema = new mongoose.Schema(
     difficulty: { type: String, enum: ["easy", "medium", "difficult"] },
     cancellationPolicy: {
       type: String,
-      default: "Free cancellation up to 24h before",
     },
 
     price: { type: Number, required: [true, "A tour must have a price"] },
