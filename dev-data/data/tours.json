@@ -32,7 +32,7 @@
     ],
     "meetingPoint": {
       "coordinates": [36.3166, 33.5128],
-      "address": "Bab Touma Square"
+      "address": { "en": "Bab Touma Square", "ar": "ساحة باب توما" }
     },
     "startDates": [
       "2027-01-10T06:00:00.000Z",
@@ -73,7 +73,10 @@
     ],
     "meetingPoint": {
       "coordinates": [36.3066, 33.5115],
-      "address": "Umayyad Mosque, main entrance"
+      "address": {
+        "en": "Umayyad Mosque, main entrance",
+        "ar": "المدخل الرئيسي للجامع الأموي"
+      }
     },
     "startDates": ["2027-01-17T07:00:00.000Z", "2027-02-14T07:00:00.000Z"],
     "bookingsCount": 95,
@@ -113,7 +116,7 @@
     ],
     "meetingPoint": {
       "coordinates": [36.2977, 33.5138],
-      "address": "Marjeh Square, Damascus"
+      "address": { "en": "Marjeh Square, Damascus", "ar": "ساحة المرجة، دمشق" }
     },
     "startDates": ["2027-02-21T05:00:00.000Z", "2027-03-21T05:00:00.000Z"],
     "bookingsCount": 60,
@@ -141,7 +144,7 @@
     "highlights": [{ "en": "Rooftop views", "ar": "إطلالات من الأسطح" }],
     "meetingPoint": {
       "coordinates": [36.3166, 33.5128],
-      "address": "Bab Touma Square"
+      "address": { "en": "Bab Touma Square", "ar": "ساحة باب توما" }
     },
     "startDates": ["2027-03-06T16:00:00.000Z"]
   },
@@ -175,7 +178,7 @@
     ],
     "meetingPoint": {
       "coordinates": [37.1619, 36.1991],
-      "address": "Citadel entrance"
+      "address": { "en": "Citadel entrance", "ar": "مدخل القلعة" }
     },
     "startDates": [
       "2027-01-24T06:00:00.000Z",
@@ -210,7 +213,7 @@
     ],
     "meetingPoint": {
       "coordinates": [38.2684, 34.5505],
-      "address": "Palmyra visitor entrance"
+      "address": { "en": "Palmyra visitor entrance", "ar": "مدخل زوار تدمر" }
     },
     "startDates": ["2027-03-13T12:00:00.000Z", "2027-04-10T13:00:00.000Z"],
     "bookingsCount": 75,
@@ -238,7 +241,7 @@
     "highlights": [{ "en": "Desert drive", "ar": "رحلة في البادية" }],
     "meetingPoint": {
       "coordinates": [38.2684, 34.5505],
-      "address": "Palmyra visitor entrance"
+      "address": { "en": "Palmyra visitor entrance", "ar": "مدخل زوار تدمر" }
     },
     "startDates": ["2027-04-17T05:00:00.000Z"]
   },
@@ -269,7 +272,7 @@
     ],
     "meetingPoint": {
       "coordinates": [36.2947, 34.7566],
-      "address": "Castle car park"
+      "address": { "en": "Castle car park", "ar": "موقف سيارات القلعة" }
     },
     "startDates": ["2027-01-31T06:00:00.000Z", "2027-03-07T06:00:00.000Z"],
     "bookingsCount": 92,
@@ -303,7 +306,10 @@
     ],
     "meetingPoint": {
       "coordinates": [36.75, 35.133],
-      "address": "Near Al-Mohammadiyya noria"
+      "address": {
+        "en": "Near Al-Mohammadiyya noria",
+        "ar": "بالقرب من ناعورة المحمدية"
+      }
     },
     "startDates": ["2027-02-11T15:00:00.000Z", "2027-03-11T15:00:00.000Z"],
     "bookingsCount": 40,
@@ -334,7 +340,7 @@
     ],
     "meetingPoint": {
       "coordinates": [35.7915, 35.5317],
-      "address": "Latakia Corniche"
+      "address": { "en": "Latakia Corniche", "ar": "كورنيش اللاذقية" }
     },
     "startDates": ["2027-02-06T06:00:00.000Z", "2027-04-03T05:00:00.000Z"],
     "bookingsCount": 52,
@@ -369,7 +375,7 @@
     ],
     "meetingPoint": {
       "coordinates": [35.7915, 35.5317],
-      "address": "Latakia Corniche"
+      "address": { "en": "Latakia Corniche", "ar": "كورنيش اللاذقية" }
     },
     "startDates": [
       "2027-05-01T06:00:00.000Z",
@@ -411,7 +417,7 @@
     ],
     "meetingPoint": {
       "coordinates": [35.8866, 34.889],
-      "address": "Tartus port, boat pier"
+      "address": { "en": "Tartus port, boat pier", "ar": "مرفأ طرطوس، رصيف القوارب" }
     },
     "startDates": ["2027-04-24T07:00:00.000Z", "2027-05-22T07:00:00.000Z"],
     "bookingsCount": 83,
@@ -445,7 +451,10 @@
     ],
     "meetingPoint": {
       "coordinates": [36.4817, 32.5189],
-      "address": "Bosra Roman theatre entrance"
+      "address": {
+        "en": "Bosra Roman theatre entrance",
+        "ar": "مدخل المسرح الروماني في بصرى"
+      }
     },
     "startDates": ["2027-02-13T06:00:00.000Z", "2027-03-27T06:00:00.000Z"],
     "bookingsCount": 66,
@@ -480,7 +489,7 @@
     ],
     "meetingPoint": {
       "coordinates": [36.3166, 33.5128],
-      "address": "Bab Touma Square"
+      "address": { "en": "Bab Touma Square", "ar": "ساحة باب توما" }
     },
     "startDates": [
       "2027-01-16T14:00:00.000Z",

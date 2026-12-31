@@ -107,9 +107,9 @@ const run = async () => {
     if (mode === "--import") await importData();
   } catch (err) {
     console.error("Failed:", err);
+    process.exitCode = 1;
   } finally {
     await mongoose.disconnect();
-    process.exit(0);
   }
 };
 
