@@ -17,6 +17,8 @@ exports.getAllCategories = catchAsync(async (req, res, next) => {
   });
 });
 
+exports.getCategory = factory.getOne(Category, "category");
+
 exports.createCategory = catchAsync(async (req, res) => {
   const { category, created } = await Category.createOrGet(
     req.body,
