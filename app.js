@@ -71,6 +71,12 @@ app.use(express.static(path.join(__dirname, "public")));
 app.get("/api/v1/health", (req, res) => {
   res.json({ status: "ok" });
 });
+app.get("/api/v1/landmarks", (req, res) => {
+  res.json({
+    status: "success",
+    data: { landmarks: require("./utils/landmarks.json") },
+  });
+});
 
 app.use("/api/v1/tours", tourRouter);
 app.use("/api/v1/cities", cityRouter);

@@ -1,0 +1,337 @@
+[
+  {
+    "index": 0,
+    "id": "Ain_Dara_temple",
+    "name_en": "Ain Dara temple",
+    "name_ar": "معبد عين دارة",
+    "category": "مدن منسية وأطلال",
+    "category_en": "Dead Cities & ruins",
+    "places": [
+      "Ain_Dara_temple"
+    ]
+  },
+  {
+    "index": 1,
+    "id": "Al_Bara_and_Ruweiha",
+    "name_en": "Al-Bara and Ruweiha",
+    "name_ar": "البارة والرويحة",
+    "category": "مدن منسية وأطلال",
+    "category_en": "Dead Cities & ruins",
+    "places": [
+      "Al_Bara_Syria",
+      "Ruweiha"
+    ]
+  },
+  {
+    "index": 2,
+    "id": "Al_Hamidiyah_Souq",
+    "name_en": "Al-Hamidiyah Souq",
+    "name_ar": "سوق الحميدية",
+    "category": "أسواق ومدينة قديمة",
+    "category_en": "Souqs & old city",
+    "places": [
+      "Al_Hamidiyah_Souq"
+    ]
+  },
+  {
+    "index": 3,
+    "id": "Al_Madina_Souq_Aleppo",
+    "name_en": "Al-Madina Souq Aleppo",
+    "name_ar": "أسواق حلب القديمة وخاناتها",
+    "category": "أسواق ومدينة قديمة",
+    "category_en": "Souqs & old city",
+    "places": [
+      "Al_Madina_Souq_Aleppo"
+    ]
+  },
+  {
+    "index": 4,
+    "id": "Apamea_Syria",
+    "name_en": "Apamea Syria",
+    "name_ar": "أفاميا",
+    "category": "مسارح وأوابد رومانية",
+    "category_en": "Roman monuments",
+    "places": [
+      "Apamea_Syria"
+    ]
+  },
+  {
+    "index": 5,
+    "id": "Azm_Palace_Damascus",
+    "name_en": "Azm Palace Damascus",
+    "name_ar": "قصر العظم بدمشق",
+    "category": "أسواق ومدينة قديمة",
+    "category_en": "Souqs & old city",
+    "places": [
+      "Azm_Palace_Damascus"
+    ]
+  },
+  {
+    "index": 6,
+    "id": "Bosra_Ancient_City",
+    "name_en": "Bosra Ancient City",
+    "name_ar": "مدينة بصرى القديمة",
+    "category": "مسارح وأوابد رومانية",
+    "category_en": "Roman monuments",
+    "places": [
+      "Bosra_Ancient_City"
+    ]
+  },
+  {
+    "index": 7,
+    "id": "Church_of_Saint_Simeon_Stylites",
+    "name_en": "Church of Saint Simeon Stylites",
+    "name_ar": "كنيسة سمعان العمودي",
+    "category": "كنائس وأديرة",
+    "category_en": "Churches & monasteries",
+    "places": [
+      "Church_of_Saint_Simeon_Stylites"
+    ]
+  },
+  {
+    "index": 8,
+    "id": "Citadel_of_Aleppo",
+    "name_en": "Citadel of Aleppo",
+    "name_ar": "قلعة حلب",
+    "category": "قلاع وحصون",
+    "category_en": "Castles & fortresses",
+    "places": [
+      "Citadel_of_Aleppo"
+    ]
+  },
+  {
+    "index": 9,
+    "id": "Citadel_of_Saladin",
+    "name_en": "Citadel of Saladin",
+    "name_ar": "قلعة صلاح الدين",
+    "category": "قلاع وحصون",
+    "category_en": "Castles & fortresses",
+    "places": [
+      "Citadel_of_Saladin"
+    ]
+  },
+  {
+    "index": 10,
+    "id": "Damascus_Citadel_and_Bab_Sharqi",
+    "name_en": "Damascus Citadel and Bab Sharqi",
+    "name_ar": "قلعة دمشق وباب شرقي",
+    "category": "أسواق ومدينة قديمة",
+    "category_en": "Souqs & old city",
+    "places": [
+      "Bab_Sharqi_Damascus",
+      "Citadel_of_Damascus"
+    ]
+  },
+  {
+    "index": 11,
+    "id": "Deir_Mar_Musa",
+    "name_en": "Deir Mar Musa",
+    "name_ar": "دير مار موسى الحبشي",
+    "category": "كنائس وأديرة",
+    "category_en": "Churches & monasteries",
+    "places": [
+      "Deir_Mar_Musa"
+    ]
+  },
+  {
+    "index": 12,
+    "id": "Ebla",
+    "name_en": "Ebla",
+    "name_ar": "إيبلا",
+    "category": "مدن منسية وأطلال",
+    "category_en": "Dead Cities & ruins",
+    "places": [
+      "Ebla"
+    ]
+  },
+  {
+    "index": 13,
+    "id": "Great_Mosque_of_Aleppo",
+    "name_en": "Great Mosque of Aleppo",
+    "name_ar": "الجامع الأموي بحلب",
+    "category": "جوامع",
+    "category_en": "Mosques",
+    "places": [
+      "Great_Mosque_of_Aleppo"
+    ]
+  },
+  {
+    "index": 14,
+    "id": "Khan_As_ad_Pasha",
+    "name_en": "Khan As'ad Pasha",
+    "name_ar": "خان أسعد باشا",
+    "category": "أسواق ومدينة قديمة",
+    "category_en": "Souqs & old city",
+    "places": [
+      "Khan_As_ad_Pasha"
+    ]
+  },
+  {
+    "index": 15,
+    "id": "Krak_des_Chevaliers",
+    "name_en": "Krak des Chevaliers",
+    "name_ar": "قلعة الحصن",
+    "category": "قلاع وحصون",
+    "category_en": "Castles & fortresses",
+    "places": [
+      "Krak_des_Chevaliers"
+    ]
+  },
+  {
+    "index": 16,
+    "id": "Masyaf_and_Margat_Castles",
+    "name_en": "Masyaf and Margat Castles",
+    "name_ar": "قلعتا مصياف والمرقب",
+    "category": "قلاع وحصون",
+    "category_en": "Castles & fortresses",
+    "places": [
+      "Margat_Castle",
+      "Masyaf_Castle"
+    ]
+  },
+  {
+    "index": 17,
+    "id": "Norias_of_Hama",
+    "name_en": "Norias of Hama",
+    "name_ar": "نواعير حماة",
+    "category": "بحر ومياه",
+    "category_en": "Sea & water",
+    "places": [
+      "Norias_of_Hama"
+    ]
+  },
+  {
+    "index": 18,
+    "id": "Palmyra_Castle",
+    "name_en": "Palmyra Castle",
+    "name_ar": "قلعة تدمر (فخر الدين المعني)",
+    "category": "قلاع وحصون",
+    "category_en": "Castles & fortresses",
+    "places": [
+      "Palmyra_Castle"
+    ]
+  },
+  {
+    "index": 19,
+    "id": "Palmyra_Ruins",
+    "name_en": "Palmyra Ruins",
+    "name_ar": "آثار تدمر",
+    "category": "مسارح وأوابد رومانية",
+    "category_en": "Roman monuments",
+    "places": [
+      "Palmyra_Ruins"
+    ]
+  },
+  {
+    "index": 20,
+    "id": "Resafa",
+    "name_en": "Resafa",
+    "name_ar": "الرصافة",
+    "category": "مدن منسية وأطلال",
+    "category_en": "Dead Cities & ruins",
+    "places": [
+      "Resafa"
+    ]
+  },
+  {
+    "index": 21,
+    "id": "Roman_Theatre_at_Bosra",
+    "name_en": "Roman Theatre at Bosra",
+    "name_ar": "مسرح بصرى الروماني",
+    "category": "مسارح وأوابد رومانية",
+    "category_en": "Roman monuments",
+    "places": [
+      "Roman_Theatre_at_Bosra"
+    ]
+  },
+  {
+    "index": 22,
+    "id": "Saidnaya_and_Maaloula_Monasteries",
+    "name_en": "Saidnaya and Maaloula Monasteries",
+    "name_ar": "أديرة صيدنايا ومعلولا",
+    "category": "كنائس وأديرة",
+    "category_en": "Churches & monasteries",
+    "places": [
+      "Maaloula_Monasteries",
+      "Our_Lady_of_Saidnaya_Monastery"
+    ]
+  },
+  {
+    "index": 23,
+    "id": "Sayyida_Zaynab_and_Ruqayya_Mosques",
+    "name_en": "Sayyida Zaynab and Ruqayya Mosques",
+    "name_ar": "مقاما السيدة زينب والسيدة رقية",
+    "category": "جوامع",
+    "category_en": "Mosques",
+    "places": [
+      "Sayyida_Ruqayya_Mosque",
+      "Sayyida_Zaynab_Mosque"
+    ]
+  },
+  {
+    "index": 24,
+    "id": "Serjilla",
+    "name_en": "Serjilla",
+    "name_ar": "سرجيلا",
+    "category": "مدن منسية وأطلال",
+    "category_en": "Dead Cities & ruins",
+    "places": [
+      "Serjilla"
+    ]
+  },
+  {
+    "index": 25,
+    "id": "Tartus_Arwad_Coast",
+    "name_en": "Tartus Arwad Coast",
+    "name_ar": "ساحل طرطوس وأرواد واللاذقية",
+    "category": "بحر ومياه",
+    "category_en": "Sea & water",
+    "places": [
+      "Tartus_Arwad_Coast"
+    ]
+  },
+  {
+    "index": 26,
+    "id": "Tekkiye_Mosque_Damascus",
+    "name_en": "Tekkiye Mosque Damascus",
+    "name_ar": "التكية السليمانية",
+    "category": "جوامع",
+    "category_en": "Mosques",
+    "places": [
+      "Tekkiye_Mosque_Damascus"
+    ]
+  },
+  {
+    "index": 27,
+    "id": "Temple_of_Bel",
+    "name_en": "Temple of Bel",
+    "name_ar": "معبد بل",
+    "category": "مسارح وأوابد رومانية",
+    "category_en": "Roman monuments",
+    "places": [
+      "Temple_of_Bel"
+    ]
+  },
+  {
+    "index": 28,
+    "id": "Umayyad_Mosque_Damascus",
+    "name_en": "Umayyad Mosque Damascus",
+    "name_ar": "الجامع الأموي بدمشق",
+    "category": "جوامع",
+    "category_en": "Mosques",
+    "places": [
+      "Umayyad_Mosque_Damascus"
+    ]
+  },
+  {
+    "index": 29,
+    "id": "Valley_of_the_Tombs_Palmyra",
+    "name_en": "Valley of the Tombs Palmyra",
+    "name_ar": "وادي القبور في تدمر",
+    "category": "مسارح وأوابد رومانية",
+    "category_en": "Roman monuments",
+    "places": [
+      "Valley_of_the_Tombs_Palmyra"
+    ]
+  }
+]

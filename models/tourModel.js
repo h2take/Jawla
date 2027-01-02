@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const slugify = require("slugify");
 const Category = require("./categoryModel");
 const Notification = require("./notificationModel");
+const LANDMARKS = require("../utils/landmarks.json").map((l) => l.id);
 const bilingual = (required = false) => ({
   ar: {
     type: String,
@@ -42,6 +43,12 @@ const tourSchema = new mongoose.Schema(
         message: "Unknown category: {VALUE}",
       },
     },
+    landmarks: [
+      {
+        type: String,
+        enum: { values: LANDMARKS, message: "Unknown landmark: {VALUE}" },
+      },
+    ],
     guides: [{ type: mongoose.Schema.ObjectId, ref: "User" }],
     guideInvitations: {
       type: [
@@ -218,7 +225,9 @@ tourSchema.statics.buildFilter = function (params = {}) {
   // typeof checks stop query-injection like ?city[$ne]=x
   if (typeof city === "string" && city) filter.city = city;
   if (typeof category === "string" && category) filter.category = category;
-
+  if (typeof params.landmark === "string" && params.landmark) {
+    filter.landmarks = { $in: params.landmark.split(",") };
+  }
   if (minPrice || maxPrice) {
     filter.price = {};
     if (minPrice) filter.price.$gte = Number(minPrice);
@@ -478,9 +487,7 @@ tourSchema.pre("findOneAndUpdate", async function () {
   const update = this.getUpdate() || {};
   const nextStatus = update.status ?? update.$set?.status;
   if (nextStatus !== undefined) {
-    this._before = await this.model
-      .findOne(this.getFilter())
-      .select("status");
+    this._before = await this.model.findOne(this.getFilter()).select("status");
   }
 
   const en =

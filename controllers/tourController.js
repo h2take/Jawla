@@ -123,6 +123,7 @@ const GUIDE_FIELDS = [
   "startDates",
   "meetingPoint",
   "locations",
+  "landmarks",
 ];
 
 // While creating or editing a tour, a guide can type a NEW category:
